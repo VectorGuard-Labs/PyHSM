@@ -182,6 +182,19 @@ We follow coordinated disclosure:
 
 We request a **90-day disclosure window** from the date of report. If we fail to patch within that window, the reporter is free to disclose publicly.
 
+
+### Post-Quantum Cryptography Framework
+
+- **Framework structural status:** PQC parameter identifiers are FIPS 203/204/205 compliant; no custom cryptographic implementations. The framework provides type-safe identifier enumeration and provider abstraction for algorithm agility.
+- **Functional PQC not claimed:** Operational PQC operations (key generation, encapsulation, decapsulation, signing, verification) are not yet implemented. Functional support requires maintained library integrations (e.g., Kyber, Dilithium, SPHINCS+ bindings). Do not use PyHSM for production PQC operations.
+- **Identifier integrity:** All 18 PQC identifiers validated against FIPS standards; family separation enforced (ML-KEM / ML-DSA / SLH-DSA); invalid identifiers raise `PQCUnsupportedError`.
+- **Zeroization limitation:** Python `str` immutability means `zeroize_jwk()` removes key material from dict objects only; original string objects may linger in CPython heap until garbage collected. This is a fundamental language limitation, not a bug.
+- **COSE/PKCS#8 evaluation:** Conventional JWK serialization (RFC 7517) may not be optimal for all PQC key types. Standardized alternatives to evaluate: COSE (RFC 9053), PKCS#8 (RFC 5958), SP800-57 Part 1 / NIST key management recommendations.
+- **Threat model boundary:** PQC framework operates within the software boundary. Root-level key extraction is acknowledged as out of scope (same as classical operations). Defense-in-depth controls for classical operations remain unchanged.
+- **Coverage consistency:** 62.51% coverage reflects baseline; new modules (pqc_provider.py, pqc_security.py) are untested at scale until provider integrations are added.
+- **Upstream dependencies:** No new runtime dependencies added by the PQC framework. All cryptography remains from audited, maintained libraries only (cryptography, argon2-cffi, pycryptodome).'
+
+---
 ---
 
 ## Security Design Decisions

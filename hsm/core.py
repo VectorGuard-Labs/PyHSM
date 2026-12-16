@@ -21,6 +21,26 @@ Features (Python layer):
   - Startup Known-Answer Tests
   - Prometheus-format metrics
   - Encrypt-then-MAC keystore with atomic writes
+
+PQC Architecture Note
+---------------------
+This module provides framework-level PQC key type identifiers (see _PQC_KEY_TYPES)
+for algorithm agility. Per Issue 3 of the architectural review:
+
+- ML-KEM establishes a shared secret; it is NOT itself a symmetric key-wrapping algorithm.
+- AES-KWP remains available for conventional key wrapping where appropriate.
+- A hybrid architecture is recommended:
+  1. Generate an ML-KEM key pair.
+  2. Encapsulate to establish a shared secret.
+  3. Derive a wrapping key using an approved KDF.
+  4. Use authenticated encryption to protect the data-encryption key.
+  5. Store the ciphertext, encapsulation output, algorithm identifiers, and required metadata.
+- This gives hybrid classical/PQC compatibility and avoids unnecessarily replacing a working
+  symmetric key-wrapping mechanism.
+
+Do not treat ML-KEM as a direct replacement for AES-KWP. Both can coexist in the same
+instance — classical keys continue to use AES-KWP; PQC keys follow the hybrid encapsulation
++ KDF + AEAD pattern.
 """
 
 from __future__ import annotations
@@ -32,6 +52,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from cryptography.hazmat.primitives.asymmetric import rsa, ec, padding, ed25519
+from hsm.pqc_provider import PQCUnsupportedError
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.keywrap import aes_key_wrap_with_padding, aes_key_unwrap_with_padding
@@ -62,6 +83,75 @@ from .license import (
 
 # Key ID validation: 1-128 chars, start alphanumeric, body [a-zA-Z0-9._-]
 _KEY_ID_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._\-]{0,127}$')
+
+# --- PQC Key Type Identifiers (framework-only; algorithm implementations
+#      require external libraries and KATs before functional use) ---
+# ML-KEM (Key Encapsulation, FIPS 203)
+PQC_ML_KEM_512 = "pqc-ml-kem-512"  # FIPS 203 Kyber-512
+PQC_ML_KEM_768 = "pqc-ml-kem-768"  # FIPS 203 Kyber-768
+PQC_ML_KEM_1024 = "pqc-ml-kem-1024"  # FIPS 203 Kyber-1024
+
+# ML-DSA (Digital Signatures, FIPS 204)
+PQC_ML_DSA_44 = "pqc-ml-dsa-44"  # FIPS 204 Dilithium-4
+PQC_ML_DSA_65 = "pqc-ml-dsa-65"  # FIPS 204 Dilithium-6
+PQC_ML_DSA_87 = "pqc-ml-dsa-87"  # FIPS 204 Dilithium-87
+
+# SLH-DSA (Hash-based Digital Signatures, FIPS 205)
+# Corrected identifiers using standardized FIPS 205 parameter set names:
+#   SLH-DSA-SHA2-128s/f: SHA-256 based, small/fast variant
+#   SLH-DSA-SHA2-192s/f: SHA-384 based, small/fast variant
+#   SLH-DSA-SHA2-256s/f: SHA-512 based, small/fast variant
+#   SLH-DSA-SHAKE-128s/f: SHAKE-128 based, small/fast variant
+#   SLH-DSA-SHAKE-192s/f: SHAKE-256 based, small/fast variant
+PQC_SLH_DSA_SHA2_128S = "pqc-slh-dsa-sha2-128s"  # FIPS 205 SLH-DSA-SHA2-128s
+PQC_SLH_DSA_SHA2_128F = "pqc-slh-dsa-sha2-128f"  # FIPS 205 SLH-DSA-SHA2-128f
+PQC_SLH_DSA_SHA2_192S = "pqc-slh-dsa-sha2-192s"  # FIPS 205 SLH-DSA-SHA2-192s
+PQC_SLH_DSA_SHA2_192F = "pqc-slh-dsa-sha2-192f"  # FIPS 205 SLH-DSA-SHA2-192f
+PQC_SLH_DSA_SHA2_256S = "pqc-slh-dsa-sha2-256s"  # FIPS 205 SLH-DSA-SHA2-256s
+PQC_SLH_DSA_SHA2_256F = "pqc-slh-dsa-sha2-256f"  # FIPS 205 SLH-DSA-SHA2-256f
+PQC_SLH_DSA_SHAKE_128S = "pqc-slh-dsa-shake-128s"  # FIPS 205 SLH-DSA-SHAKE-128s
+PQC_SLH_DSA_SHAKE_128F = "pqc-slh-dsa-shake-128f"  # FIPS 205 SLH-DSA-SHAKE-128f
+PQC_SLH_DSA_SHAKE_192S = "pqc-slh-dsa-shake-192s"  # FIPS 205 SLH-DSA-SHAKE-192s
+PQC_SLH_DSA_SHAKE_192F = "pqc-slh-dsa-shake-192f"  # FIPS 205 SLH-DSA-SHAKE-192f
+PQC_SLH_DSA_SHAKE_256S = "pqc-slh-dsa-shake-256s"  # FIPS 205 SLH-DSA-SHAKE-256s
+PQC_SLH_DSA_SHAKE_256F = "pqc-slh-dsa-shake-256f"  # FIPS 205 SLH-DSA-SHAKE-256f
+
+# Mapped lists for iteration / validation
+_PQC_ML_KEM_TYPES = frozenset({
+    PQC_ML_KEM_512,
+    PQC_ML_KEM_768,
+    PQC_ML_KEM_1024,
+})
+
+_PQC_ML_DSA_TYPES = frozenset({
+    PQC_ML_DSA_44,
+    PQC_ML_DSA_65,
+    PQC_ML_DSA_87,
+})
+
+_PQC_SLH_DSA_TYPES = frozenset({
+    PQC_SLH_DSA_SHA2_128S,
+    PQC_SLH_DSA_SHA2_128F,
+    PQC_SLH_DSA_SHA2_192S,
+    PQC_SLH_DSA_SHA2_192F,
+    PQC_SLH_DSA_SHA2_256S,
+    PQC_SLH_DSA_SHA2_256F,
+    PQC_SLH_DSA_SHAKE_128S,
+    PQC_SLH_DSA_SHAKE_128F,
+    PQC_SLH_DSA_SHAKE_192S,
+    PQC_SLH_DSA_SHAKE_192F,
+    PQC_SLH_DSA_SHAKE_256S,
+    PQC_SLH_DSA_SHAKE_256F,
+})
+
+_PQC_KEY_TYPES = _PQC_ML_KEM_TYPES.union(_PQC_ML_DSA_TYPES).union(_PQC_SLH_DSA_TYPES)
+
+_ALL_KEY_TYPES = frozenset(
+    # Classical
+    {"aes-128", "aes-256", "rsa-2048", "rsa-4096", "ec-p256", "ec-p384", "ec-p521", "ec-secp256k1", "ed25519"}
+    # PQC (framework-declared; not yet functionally supported)
+    .union(_PQC_KEY_TYPES)
+)
 
 _logger = get_logger(__name__)
 
@@ -1726,3 +1816,246 @@ def _ec_hash_for_key_type(key_type: str):
         return hashes.SHA512()
     # Default for ec-p256, ec-secp256k1, and any other ec- prefix
     return hashes.SHA256()
+# PQC Key Lifecycle and Operations
+# -------------------------------------------------
+# This module provides the framework for PQC key lifecycle operations.
+# Concrete cryptographic library integrations are plugged in via the
+# PQC provider abstraction (see hsm.pqc_provider).  Until such
+# providers are registered, these functions raise PQCUnsupportedError
+# to prevent silent operation with unavailable algorithms.
+#
+# Classical key operations (AES-KWP, RSA, EC) continue to work
+# unaffected.  PQC key types are declared in _PQC_KEY_TYPES but
+# operations will fail until maintained library integrations are
+# initialized through pqc_provider.initialize_pqc_providers().
+
+# ---------------------------------------------------------------------------
+# PQC Key Generation
+# ---------------------------------------------------------------------------
+
+def generate_pqc_key(parameter_set: str, caller_id: Optional[str] = None) -> str:
+    """
+    Generate a PQC key pair.
+
+    This is the entry point for PQC key creation.  The caller must
+    ensure *parameter_set* is an identifier recognised by the active
+    provider registry; otherwise PQCUnsupportedError is raised.
+
+    The precise shape of the returned key_id depends on the provider,
+    but it follows the same validation rules as classical key IDs
+    (see :func:`_validate_key_id`).
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no provider is registered for *parameter_set*.
+    ValueError
+        If *parameter_set* is not a valid PQC identifier.
+    """
+    from hsm.pqc_provider import validate_pqc_identifier, get_registry
+    validate_pqc_identifier(parameter_set)
+    registry = get_registry()
+    if not registry.has_kem_provider(parameter_set):
+        raise PQCUnsupportedError(
+            f"PQC key generation not supported for '{parameter_set}'. "
+            "No KEM provider registered.  See hsm.pqc_provider.initialize_pqc_providers()."
+        )
+    # TODO: delegate to provider.generate_keypair(parameter_set)
+    # for now we raise to make the dependency explicit.
+    raise PQCUnsupportedError(
+        "PQC key generation not yet implemented -- "
+        "load a maintained Kyber/Dilithium/SPHINCS+ library binding."
+    )
+
+# ---------------------------------------------------------------------------
+# PQC Key Encapsulation / Decapsulation (ML-KEM, FIPS 203)
+# ---------------------------------------------------------------------------
+
+def pqc_encapsulate(parameter_set: str, public_key: bytes) -> Tuple[bytes, bytes]:
+    """
+    Encapsulate a session key using an ML-KEM public key.
+
+    Returns (ciphertext, shared_secret).  The shared_secret is suitable
+    for use with an approved KDF (e.g. HKDF) to derive symmetric keys.
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no KEM provider is registered for *parameter_set*.
+    """
+    from hsm.pqc_provider import validate_ml_kem_identifier, get_registry
+    validate_ml_kem_identifier(parameter_set)
+    registry = get_registry()
+    if not registry.has_kem_provider(parameter_set):
+        raise PQCUnsupportedError(
+            f"ML-KEM encapsulation not supported for '{parameter_set}'. "
+            "No KEM provider registered."
+        )
+    # TODO: delegate to provider.encapsulate(parameter_set, public_key)
+    # for now we raise to make the dependency explicit.
+    raise PQCUnsupportedError(
+        "ML-KEM encapsulation not yet implemented -- "
+        "load a maintained Kyber library binding."
+    )
+
+def pqc_decapsulate(parameter_set: str, private_key: bytes, ciphertext: bytes) -> bytes:
+    """
+    Decapsulate a shared secret from an ML-KEM ciphertext.
+
+    The returned shared_secret must match the value produced by
+    pqc_encapsulate() for the same key pair and parameter set.
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no KEM provider is registered for *parameter_set*.
+    """
+    from hsm.pqc_provider import validate_ml_kem_identifier, get_registry
+    validate_ml_kem_identifier(parameter_set)
+    registry = get_registry()
+    if not registry.has_kem_provider(parameter_set):
+        raise PQCUnsupportedError(
+            f"ML-KEM decapsulation not supported for '{parameter_set}'. "
+            "No KEM provider registered."
+        )
+    # TODO: delegate to provider.decapsulate(parameter_set, private_key, ciphertext)
+    raise PQCUnsupportedError(
+        "ML-KEM decapsulation not yet implemented -- "
+        "load a maintained Kyber library binding."
+    )
+
+# ---------------------------------------------------------------------------
+# PQC Signing / Verification (ML-DSA FIPS 204 / SLH-DSA FIPS 205)
+# ---------------------------------------------------------------------------
+
+def pqc_sign(parameter_set: str, private_key: bytes, message: bytes) -> bytes:
+    """
+    Sign a message using a PQC digital signature key.
+
+    Supported parameter sets: ML-DSA (FIPS 204) and SLH-DSA (FIPS 205).
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no signature provider is registered for *parameter_set*.
+    """
+    from hsm.pqc_provider import validate_slh_dsa_identifier, get_registry, validate_ml_dsa_identifier
+    # Check both ML-DSA and SLH-DSA identifier families
+    try:
+        validate_ml_dsa_identifier(parameter_set)
+    except PQCUnsupportedError:
+        validate_slh_dsa_identifier(parameter_set)
+    registry = get_registry()
+    if not registry.has_signature_provider(parameter_set):
+        raise PQCUnsupportedError(
+            f"PQC signature not supported for '{parameter_set}'. "
+            "No signature provider registered."
+        )
+    # TODO: delegate to provider.sign(parameter_set, private_key, message)
+    raise PQCUnsupportedError(
+        "PQC signature not yet implemented -- "
+        "load a maintained Dilithium/SPHINCS+ library binding."
+    )
+
+def pqc_verify(parameter_set: str, public_key: bytes, message: bytes, signature: bytes) -> bool:
+    """
+    Verify a PQC digital signature.
+
+    Returns True if the signature is valid, False otherwise.
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no signature provider is registered for *parameter_set*.
+    """
+    from hsm.pqc_provider import validate_slh_dsa_identifier, get_registry, validate_ml_dsa_identifier
+    try:
+        validate_ml_dsa_identifier(parameter_set)
+    except PQCUnsupportedError:
+        validate_slh_dsa_identifier(parameter_set)
+    registry = get_registry()
+    if not registry.has_signature_provider(parameter_set):
+        raise PQCUnsupportedError(
+            f"PQC signature verification not supported for '{parameter_set}'. "
+            "No signature provider registered."
+        )
+    # TODO: delegate to provider.verify(parameter_set, public_key, message, signature)
+    raise PQCUnsupportedError(
+        "PQC signature verification not yet implemented -- "
+        "load a maintained Dilithium/SPHINCS+ library binding."
+    )
+
+# ---------------------------------------------------------------------------
+# Hybrid Key Establishment (KEM + KDF + AEAD)
+# ---------------------------------------------------------------------------
+# The following function illustrates the recommended hybrid construction
+# from the architectural review (Issue 3).  It is not auto-called; it
+# is provided as a reference implementation that applications can adapt.
+
+def hybrid_encapsulate_then_encrypt(
+    kem_parameter_set: str,
+    public_key: bytes,
+    plaintext: bytes,
+    kdf_info: bytes = b"",
+    aad: bytes = b"",
+) -> Dict[str, str]:
+    """
+    Hybrid key-establishment construction per Issue 3 recommendation.
+
+    Step 1: Encapsulate -- establish a shared secret via ML-KEM.
+    Step 2: Derive a wrapping key via HKDF.
+    Step 3: Encrypt the plaintext with AES-256-GCM (or AES-KWP for
+             classical keys) using the derived key.
+
+    The function returns a dictionary suitable for storage or transmission,
+    containing the ML-KEM ciphertext, the derived key ID, and the
+    AEAD-encrypted data.
+
+    Raises
+    ------
+    PQCUnsupportedError
+        If no KEM provider is registered.
+    """
+    from hsm.pqc_provider import validate_ml_kem_identifier, get_registry
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.exceptions import InvalidTag
+
+    validate_ml_kem_identifier(kem_parameter_set)
+    registry = get_registry()
+    if not registry.has_kem_provider(kem_parameter_set):
+        raise PQCUnsupportedError("No KEM provider registered for KEM step.")
+
+    # Step 1: Encapsulate
+    # ciphertext, shared_secret = provider.encapsulate(kem_parameter_set, public_key)
+    # For now raise to make the dependency explicit:
+    raise PQCUnsupportedError("Hybrid KEM encapsulation not yet implemented.")
+
+    # Step 2: Derive wrapping key (HKDF-example, uncomment when encapsulate available):
+    # z = HKDF(
+    #     algorithm=hashes.SHA256(),
+    #     length=32,
+    #     salt=b"",
+    #     info=kdf_info,
+    # ).derive(shared_secret)
+
+    # Step 3: AEAD encrypt (AES-256-GCM example, uncomment when encapsulate available):
+    # nonce = os.urandom(12)
+    # ct = AESGCM(z).encrypt(nonce, plaintext, aad)
+    # return {
+    #     "kem_ciphertext": "...",
+    #     "nonce": nonce.hex(),
+    #     "ciphertext": ct.hex(),
+    #     "key_id": kem_parameter_set,
+    # }
+
+    # Placeholder return (unreachable)
+    return {"status": "not_implemented"}
+
+# ---------------------------------------------------------------------------
+# AES-KWP Retention (Classical Key Wrapping -- unchanged)
+# ---------------------------------------------------------------------------
+# The existing _wrap_key_data / _unwrap_key_data methods and
+# AES-KWP machinery remain untouched.  PQC keys follow the hybrid
+# encapsulation+KDF+AEAD pattern above; classical keys continue to
+# use the existing AES-KWP path with no disruption.

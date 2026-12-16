@@ -1,0 +1,50 @@
+# ---------------------------------------------------------------------------
+# Library Initialization Helper
+# ---------------------------------------------------------------------------
+
+
+def initialize_pqc_providers() -> Dict[str, Any]:
+    """Attempt to initialize PQC providers from maintained cryptographic libraries.
+
+    Tries to import and instantiate provider classes from common packages.
+    Returns a dictionary of successfully loaded providers, keyed by parameter set.
+    May return an empty dict if no libraries are available.
+
+    Returns
+    -------
+    Dict[str, Any]
+        Map of parameter_set -> provider_instance. Empty if no libraries loaded.
+    """
+    import importlib
+    import logging
+
+    logger = logging.getLogger("hsm.pqc")
+    loaded: Dict[str, Any] = {}
+
+    # Attempt to load from pqcrystals or similar packages
+    library_attempts = [
+        ("pqcrystals.kyber", "KyberProvider", "ML-KEM"),
+        ("pqcrystals.dilithium", "DilithiumProvider", "ML-DSA"),
+    ]
+
+    for module_path, class_name, family in library_attempts:
+        try:
+            mod = importlib.import_module(module_path)
+            provider_cls = getattr(mod, class_name, None)
+            if provider_cls is not None:
+                instance = provider_cls()
+                loaded[family] = instance
+                logger.info("Loaded %s provider from %s", family, module_path)
+        except ImportError:
+            logger.debug("Library %s not available", module_path)
+        except Exception as e:
+            logger.warning("Error loading %s: %s", module_path, e)
+
+    if not loaded:
+        logger.info(
+            "No PQC cryptographic library providers loaded. "
+            "PyHSM running in classical-only mode. "
+            "See deployment guide for provider installation instructions."
+        )
+
+    return loaded

@@ -4,7 +4,6 @@
 # This file is part of PyHSM. For commercial licensing (use in proprietary
 # products or services without AGPL obligations), contact:
 # pavon@vectorguardlabs.com
-
 """
 PyHSM JWK (JSON Web Key) Import/Export.
 
@@ -12,16 +11,16 @@ Supports RFC 7517 / RFC 7518 key formats for interoperability with
 other KMS systems, identity providers, and standards-based tooling.
 
 Supported key types for export:
-  - AES-128, AES-256 → {"kty": "oct", "k": <base64url>, ...}
-  - EC P-256/P-384/P-521/secp256k1 → {"kty": "EC", "crv": "P-256"|"P-384"|"P-521"|"secp256k1", ...}
-  - Ed25519           → {"kty": "OKP", "crv": "Ed25519", ...}
-  - RSA-2048/4096     → {"kty": "RSA", "n": ..., "e": ..., "d": ..., ...}
+  - AES-128, AES-256 -> {"kty": "oct", "k": <base64url>, ...}
+  - EC P-256/P-384/P-521/secp256k1 -> {"kty": "EC", "crv": "P-256"|"P-384"|"P-521"|"secp256k1", ...}
+  - Ed25519           -> {"kty": "OKP", "crv": "Ed25519", ...}
+  - RSA-2048/4096     -> {"kty": "RSA", "n": ..., "e": ..., "d": ..., ...}
 
 Supported key types for import:
-  - {"kty": "oct"}    → AES symmetric key
-  - {"kty": "EC"}     → ECDSA key (P-256, P-384, P-521, secp256k1)
-  - {"kty": "OKP"}    → Ed25519 key
-  - {"kty": "RSA"}    → RSA key
+  - {"kty": "oct"}    -> AES symmetric key
+  - {"kty": "EC"}     -> ECDSA key (P-256, P-384, P-521, secp256k1)
+  - {"kty": "OKP"}    -> Ed25519 key
+  - {"kty": "RSA"}    -> RSA key
 
 MEMORY SAFETY WARNING
 ---------------------
@@ -34,16 +33,48 @@ returned JWK dict once it has been created.
 This is an unavoidable limitation of the Python data model for string
 types. To limit exposure:
 
+PQC NOTE: JWK export for PQC key types (ML-KEM capsulled secrets, ML-DSA
+private seeds, SLH-DSA private keys) is not yet implemented in this module.
+When PQC support is added, the exported dicts will carry similar
+base64url-encoded fields, and ``zeroize_jwk()`` should be called before
+discarding.
+
+Critically, Python ``str`` immutability means ``zeroize_jwk()`` can only
+remove key material from the dict object itself; the original string
+objects may linger in the CPython heap, string interning table, or OS
+page cache until garbage collected. This is a fundamental language
+limitation, not a bug in PyHSM.
+
+COSE and PKCS#8 INTEROPERABILITY
+----------------------------------
+Conventional JWK serialization (RFC 7517) may not be the optimal format
+for every PQC key type. Standardized alternatives to evaluate:
+
+- **COSE (CBOR Object Signing and Encryption, RFC 9053)**: Provides
+  structured encodings for keys and signatures that map naturally to
+  PQC algorithm parameter sets. Well-suited for transmission and storage.
+- **PKCS#8 (RFC 5958)**: Private key information syntax that supports
+  algorithm identifiers and support for future algorithm updates.
+- **SP800-57 Part 1 / NIST key management**: Recommends appropriate
+  encoding choices based on threat model and interoperability requirements.
+
+When implementing PQC JWK export, evaluate whether COSE or PKCS#8
+provides better interoperability for your deployment environment,
+rather than assuming conventional JWK serialization is correct for all
+key types.
+
   1. Treat the returned dict as a short-lived secret.
   2. Delete all references to it as soon as possible (``del jwk``).
-  3. Call ``zeroize_jwk(jwk)`` before deleting — this overwrites the dict
-     values with empty strings, removing the key material from the dict
-     object itself (though the original string objects may linger in the
-     CPython heap until GC collects them).
+  3. Call ``zeroize_jwk(jwk)`` before deleting — this removes key material
+     from the dict object, but original string objects may linger in the
+     CPython heap, string interning table, or OS page cache until GC
+     collects them. This is a Python language limitation, not a bug.
   4. Never log, serialize to disk, or pass the dict to untrusted code.
   5. For RSA keys, the full CRT private key (d, p, q, dp, dq, qi) is
-     included in the exported dict — treat it with the same care as the
-     raw private key bytes.
+      included in the exported dict — treat it with the same care as the
+      raw private key bytes.
+  6. For PQC keys, evaluate COSE/PKCS#8 encoding appropriate to your
+     interoperability requirements rather than assuming JWK is optimal.
 
 Example safe usage::
 

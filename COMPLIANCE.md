@@ -395,6 +395,15 @@ personal data. PyHSM satisfies the **technical** requirements:
 procedures, data processing agreements) are outside PyHSM's scope and
 must be implemented by the data controller.
 
+
+## Post-Quantum Cryptography Framework
+
+The PQC framework provides structural support for post-quantum cryptography alignment with FIPS 203/204/205.
+- **Declared parameter sets:** 18 PQC key types (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205)
+- **Functional status:** Framework-declared but operationally inactive until maintained library integrations are loaded
+- **Compliance status:** Parameter identifiers are FIPS 203/204/205 compliant; no custom implementations. Full compliance certification would require NIST-validated modules and library bindings.
+- ** backward compatibility:** All 9 classical key types and operations remain fully functional and compliant with existing frameworks (SOC 2, ISO 27001, PCI-DSS, HIPAA, FedRAMP as documented in this module).
+
 ---
 
 ## Requesting Evidence for Audits

@@ -226,6 +226,15 @@ PyHSM acknowledges this limitation in its scope statement.
 
 10. **Replay and parameter tampering on the IPC socket (closed in v2.4.0).** Before v2.4.0 the request token covered only the request id and operation, so a captured request could be replayed, or reused with different parameters. Version-2 authentication covers the whole request and a timestamp, and each request id is accepted once within the replay window. `--allow-legacy-auth` re-opens the tampering gap for old clients and should be used only during migration.
 
+
+## Post-Quantum Cryptography Threat Considerations
+
+- **Framework structural status:** PQC parameter identifiers are declared and validated within the software boundary. No custom cryptographic implementations are present.
+- **Operational status:** Functional PQC operations (key generation, encapsulation, decapsulation, signing, verification) are not yet implemented. Depend on maintained library integrations.
+- **Threat model boundary:** PQC framework operates within the existing software boundary. Root-level key extraction considerations remain the same as classical operations (acknowledged as out-of-scope, same as entry #4 in Known Limitations).
+- **Zeroization limitation:** Python str immutability affects PQC JWK zeroization similarly to classical keys (documented in jwk.py MEMORY SAFETY WARNING).
+- **COSE/PKCS#8 evaluation:** Recommended as part of deployment threat model assessment for PQC key encoding choices.
+- **Supply chain:** No new third-party dependencies added at framework level; provider integrations will depend on maintained cryptographic library versions.
 ---
 
 ## Comparison to Hardware HSM Threat Coverage

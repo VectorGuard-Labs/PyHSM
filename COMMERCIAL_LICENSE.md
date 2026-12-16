@@ -154,3 +154,10 @@ Token ID     : 7bb6351d-afe2-4c7d-bd7f-1565165aca79
 
 Attempting to create a key beyond the tier's limit raises a
 `LicenseError` with a message directing you to upgrade.
+
+## Post-Quantum Cryptography Licensing
+
+- **Framework framework:** PQC parameter identifiers are declared under the AGPL-3.0-or-later license terms.
+- **Functional status:** PQC operations are not yet implemented. Framework provides structural identifier enumeration and provider abstraction for future algorithm additions.
+- **Commercial licensing:** Organizations requiring PQC capability for commercial products should contact VectorGuard Labs (pavon@vectorguardlabs.com) for licensing terms beyond AGPL-3.0 obligations.
+- **Integration timeline:** When maintained library bindings (Kyber, Dilithium, SPHINCS+) are available, licensing terms will be updated to cover PQC operations. Until then, PyHSM operates under AGPL-3.0 terms for classical cryptography only.

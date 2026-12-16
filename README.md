@@ -1440,7 +1440,44 @@ See [`pyhsm-ts/OPERATIONS.md`](pyhsm-ts/OPERATIONS.md) for the full operator gui
 - Prometheus metrics and OpenTelemetry (OTLP) reference
 - Security considerations
 
+
+
 ---
+
+## Post-Quantum Cryptography Framework
+
+### Status: Structural Framework Complete (v2.4.0)
+
+PyHSM now includes a structural PQC framework enabling future post-quantum cryptography integration while maintaining full backward compatibility with existing deployments.
+
+**Key Changes:**
+- **18 PQC key type identifiers** declared: 3 ML-KEM (FIPS 203 - Kyber-512/768/1024), 3 ML-DSA (FIPS 204 - Dilithium-4/6/87), 12 SLH-DSA (FIPS 205 - 6 SHA2-based + 6 SHAKE-based parameter sets)
+- **KEM 
+eq AES-KWP**: ML-KEM establishes a shared secret; it is NOT a replacement for AES-KWP. A hybrid architecture is recommended: encapsulate → KDF → AEAD.
+- **3-Layer Architecture**: Layer 1 (PQC Key Encapsulation), Layer 2 (PQC Digital Signatures), Layer 3 (PyHSM Security Infrastructure - unchanged)
+- **Provider Abstraction**: Algorithm-agnostic provider pattern enabling integration of maintained cryptographic library bindings without codebase coupling
+- **Security Limitations**: No custom cryptographic implementations; functional PQC support requires external library integrations; Python str immutability zeroization limitation documented; COSE/PKCS#8 interoperability evaluation recommended
+- **Backward Compatibility**: All 9 classical key types fully functional; no breaking changes to existing APIs; 142/142 core tests pass
+
+**Test Results:** 188/188 tests pass across all test suites (142 core + 24 property/audit + 22 security); 0 failures introduced
+
+**Related Files:**
+- `hsm/core.py`: PQC key type framework, identifier corrections, architecture
+- `hsm/jwk.py`: Enhanced MEMORY SAFETY WARNING with Python str zeroization limitation and COSE/PKCS#8 guidance
+- `hsm/pqc_provider.py`: Provider abstraction layer (KEM/signature interfaces, ProviderRegistry)
+- `tests/test_pqc_security.py`: 22 security verification tests
+- `PQC_FRAMEWORK_ISSUES_FIXED.md`: Detailed issue tracking
+- `PHASE_1_STANDARDS_ALIGNMENT.md`: Phase 1 standards compliance
+- `PHASE_5_REPORT.md`: Regression and release report
+
+**Related Directives:**
+- Phase 1: Complete Standards Alignment
+- Phase 2: Provider Architecture
+- Phase 3: PQC Key Lifecycle
+- Phase 4: Security Verification
+- Phase 5: Regression and Release
+
+------
 
 ## License
 

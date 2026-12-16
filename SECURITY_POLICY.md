@@ -410,3 +410,11 @@ internal security audit:
 | 8 | Cross-process audit integration tests | Verification | 6 subprocess tests proving audit HMAC key is deterministically re-derived across process boundaries |
 | 9 | Adversarial test suite expanded (AT-AS, AT-KS-EX) | Verification | 12 asymmetric key constraint tests; 7 key-separation cryptographic property tests |
 | 10 | Total test count: 391 (up from 142 at v2.3.1) | Verification | IPC adversarial, Hypothesis property, lifecycle/recovery, Ethereum, cross-process audit |
+
+## Post-Quantum Cryptography Policy
+
+- Framework declaration: PyHSM declares 18 PQC key type identifiers (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205) for algorithm agility.
+- Operational status: PQC operations are not yet functional. Framework provides type-safe identifier enumeration, validation, and provider abstraction for future library integrations.
+- No custom crypto: All PQC parameter identifiers are FIPS 203/204/205 compliant. No custom Kyber, Dilithium, or SPHINCS+ implementations.
+- License implications: AGPL-3.0 terms apply. Commercial PQC deployments require separate licensing (see COMMERCIAL_LICENSE.md).
+- Migration path: When maintained library bindings are available, integration follows the provider abstraction pattern (PQCKEMProvider / PQCSignatureProvider / ProviderRegistry).

@@ -541,6 +541,16 @@ it, a compromised PyPI mirror can serve a modified `cryptography` package.
 For Docker builds, the `Dockerfile` in this repository uses
 `--require-hashes` by default.
 
+
+## Post-Quantum Cryptography Hardening
+
+- **Framework readiness:** PQC structural framework is in place (18 parameter identifiers, 3-layer architecture, provider abstraction). No custom cryptographic implementations.
+- **Library integration required:** Functional PQC operations require maintained cryptographic library bindings (Kyber, Dilithium, SPHINCS+). Plan for integration when libraries are available.
+- **Zeroization guidance:** Python str immutability limitation documented; `zeroize_jwk()` removes key material from dict objects only; original string objects may linger until GC.
+- **Key lifecycle:** Classical key lifecycle (generate, wrap, persist, rotate, destroy) remains unchanged. PQC key lifecycle will follow similar patterns once providers are integrated.
+- **Interoperability:** COSE (RFC 9053) and PKCS#8 (RFC 5958) encoding evaluation recommended for PQC key types rather than assuming JWK serialization is optimal.
+- **Audit and monitoring:** Existing audit logging, key policies, and rotation procedures apply to classical keys. PQC key lifecycle procedures will be documented when providers are integrated.
+
 ---
 
 ## 13. Operating System Hardening Checklist
