@@ -640,3 +640,27 @@ class S3Backend implements StorageBackend {
 ```
 
 The backend never sees plaintext key material — it only stores and retrieves the fully-encrypted keystore blob.
+
+---
+
+## Post-Quantum Cryptography (PQC) Framework — v2.5.0
+
+The v2.5.0 PQC integration is **Python-only and structural**. The TypeScript layer does not declare PQC key types, and neither layer performs functional post-quantum operations yet.
+
+### What is included (Python)
+
+- **18 FIPS-named identifiers:** 3 ML-KEM (FIPS 203), 3 ML-DSA (FIPS 204), and 12 SLH-DSA (FIPS 205: 6 SHA2 + 6 SHAKE), declared in `hsm/core.py` and added to `_ALL_KEY_TYPES` (27 total with the 9 classical types).
+- **Provider abstraction:** `hsm/pqc_provider.py` supplies `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, family-specific validators, and `PQCError` subclasses.
+- **Fail-closed API:** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. `initialize_pqc_providers()` returns an empty mapping in classical-only mode.
+- **Hybrid architecture:** ML-KEM establishes a shared secret; it is not a replacement for AES-KWP. The intended construction is ML-KEM encapsulation → HKDF → AEAD. Classical keys keep the existing AES-KWP wrapping path.
+- **Security verification:** `tests/test_pqc_security.py` adds 22 tests in 9 groups for identifier integrity, malformed-input rejection, cross-family confusion, provider failure, serialization/zeroization, concurrency, and FIPS-family mapping.
+
+### Operator guidance
+
+1. Do not advertise or configure production PQC capability until a maintained Kyber/Dilithium/SPHINCS+ binding is integrated and validated through `ProviderRegistry`.
+2. Treat `PQCUnsupportedError` as the expected signal that PQC is unavailable. Do not add silent fallbacks to classical algorithms for operations requested as PQC.
+3. When providers are added, pin and audit their packages, log capability/registration changes, define rotation and backup procedures for PQC keys, and re-run the complete test suite.
+4. Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for PQC key encoding; JWK (RFC 7517) may not fit every PQC parameter set.
+5. Python `str` zeroization remains best-effort (`zeroize_jwk()` clears dict entries; immutable strings may persist until GC). Existing root/kernel threat boundaries are unchanged.
+
+The TypeScript layer remains on its current classical primitive set (Argon2id, AES-256-GCM-SIV, HKDF, secp256k1, Ed25519) with no PQC behavior changes in v2.5.0.

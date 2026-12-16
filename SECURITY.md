@@ -12,6 +12,17 @@ v1.x is no longer supported. Upgrade to v2.3.0 or later.
 
 ---
 
+## Changes in v2.5.0 (2026-12-15)
+
+| Change | Category | Details |
+|--------|----------|---------|
+| PQC framework | Feature (structural) | 18 FIPS 203/204/205 identifiers (3 ML-KEM, 3 ML-DSA, 12 SLH-DSA); `hsm/pqc_provider.py` provider abstraction; hybrid KEM→KDF→AEAD pattern. No functional PQC operations yet. |
+| Fail-closed PQC operations | Security | `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered; no silent fallback. |
+| PQC security verification | Testing | 22 tests in 9 groups: identifier validation, malformed inputs, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization/zeroization, concurrency safety, FIPS-family mapping. |
+| Classical regression safety | Compatibility | All 9 classical key types and 142 core tests unchanged; no new runtime dependencies. |
+
+---
+
 ## Changes in v2.4.0 (2026-11-20)
 
 | Change | Category | Details |
@@ -185,16 +196,17 @@ We request a **90-day disclosure window** from the date of report. If we fail to
 
 ### Post-Quantum Cryptography Framework
 
-- **Framework structural status:** PQC parameter identifiers are FIPS 203/204/205 compliant; no custom cryptographic implementations. The framework provides type-safe identifier enumeration and provider abstraction for algorithm agility.
-- **Functional PQC not claimed:** Operational PQC operations (key generation, encapsulation, decapsulation, signing, verification) are not yet implemented. Functional support requires maintained library integrations (e.g., Kyber, Dilithium, SPHINCS+ bindings). Do not use PyHSM for production PQC operations.
-- **Identifier integrity:** All 18 PQC identifiers validated against FIPS standards; family separation enforced (ML-KEM / ML-DSA / SLH-DSA); invalid identifiers raise `PQCUnsupportedError`.
+- **Version:** v2.5.0. The PQC framework is structural; production PQC operations are not claimed.
+- **Framework structural status:** 18 PQC parameter identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); no custom cryptographic implementations. `hsm/pqc_provider.py` provides type-safe identifier enumeration, strict validation, and provider abstraction for algorithm agility.
+- **Fail-closed operation:** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. `initialize_pqc_providers()` returns an empty mapping in classical-only mode rather than silently substituting an algorithm. Do not use PyHSM for production PQC operations yet.
+- **Identifier integrity:** Family separation enforced (ML-KEM / ML-DSA / SLH-DSA); invalid and cross-family identifiers raise `PQCUnsupportedError`. Duplicate provider registration raises `PQCConfigurationError`; missing providers raise `PQCProviderNotFoundError`.
+- **KEM ≠ AES-KWP:** ML-KEM establishes a shared secret and is not a key-wrapping algorithm. The recommended PQC key-establishment construction is encapsulation → HKDF → AEAD; classical keys retain AES-KWP wrapping.
 - **Zeroization limitation:** Python `str` immutability means `zeroize_jwk()` removes key material from dict objects only; original string objects may linger in CPython heap until garbage collected. This is a fundamental language limitation, not a bug.
-- **COSE/PKCS#8 evaluation:** Conventional JWK serialization (RFC 7517) may not be optimal for all PQC key types. Standardized alternatives to evaluate: COSE (RFC 9053), PKCS#8 (RFC 5958), SP800-57 Part 1 / NIST key management recommendations.
-- **Threat model boundary:** PQC framework operates within the software boundary. Root-level key extraction is acknowledged as out of scope (same as classical operations). Defense-in-depth controls for classical operations remain unchanged.
-- **Coverage consistency:** 62.51% coverage reflects baseline; new modules (pqc_provider.py, pqc_security.py) are untested at scale until provider integrations are added.
-- **Upstream dependencies:** No new runtime dependencies added by the PQC framework. All cryptography remains from audited, maintained libraries only (cryptography, argon2-cffi, pycryptodome).'
+- **COSE/PKCS#8 evaluation:** Conventional JWK serialization (RFC 7517) may not be optimal for all PQC key types. Evaluate COSE (RFC 9053), PKCS#8 (RFC 5958), and NIST SP 800-57 key-management guidance for the deployment environment.
+- **Threat model boundary:** The PQC framework operates within the same software boundary as classical operations. Root-level key extraction remains out of scope.
+- **Verification:** 22 PQC security tests (9 groups) in `tests/test_pqc_security.py`; all 9 classical key types and 142 core tests remain unchanged.
+- **Upstream dependencies:** No new runtime dependencies added by the PQC framework. All cryptography remains from audited, maintained libraries only (cryptography, argon2-cffi, pycryptodome).
 
----
 ---
 
 ## Security Design Decisions

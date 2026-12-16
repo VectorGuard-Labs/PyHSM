@@ -439,3 +439,21 @@ As of v2.3.7: **391 Python tests** across 8 test files:
 | `tests/test_cli.py` + `test_concurrency.py` | 38 | CLI and concurrency tests |
 
 Run the full suite: `python -m pytest tests/ --no-cov`
+
+v2.5.0 adds `tests/test_pqc_security.py` (22 tests, 9 groups) for the PQC framework; those are included in current totals. See the question below for what the PQC framework does and does not provide.
+
+---
+
+## What does the v2.5.0 post-quantum cryptography (PQC) integration provide?
+
+It provides a **structural framework**, not functional post-quantum cryptography:
+
+- **18 FIPS-named key type identifiers:** 3 ML-KEM (FIPS 203), 3 ML-DSA (FIPS 204), and 12 SLH-DSA (FIPS 205: 6 SHA2 and 6 SHAKE parameter sets), alongside the 9 existing classical key types.
+- **Provider abstraction:** `hsm/pqc_provider.py` defines `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, strict identifier validators, and a PQC exception hierarchy. Maintained third-party bindings plug in here without coupling PyHSM to one library.
+- **Fail-closed operations:** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a provider is registered. There is no silent algorithm fallback, and an empty provider registry means classical-only mode.
+- **Correct KEM architecture:** ML-KEM establishes a shared secret; it does not replace AES-KWP. The documented pattern is ML-KEM encapsulation → HKDF → AEAD. Classical keys keep the existing AES-KWP wrapping path.
+- **Security verification:** 22 tests in `tests/test_pqc_security.py` across 9 groups covering identifier validation, malformed inputs, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization/zeroization, concurrency, and FIPS-family mapping.
+
+No custom Kyber, Dilithium, or SPHINCS+ implementation is included, and no new runtime dependency is added. Functional PQC requires a maintained library integration and its own validation. PQC-specific caveats are the same as elsewhere in PyHSM: Python `str` zeroization is best-effort, root-level attackers remain out of scope, and COSE/PKCS#8 should be evaluated for PQC key encoding.
+
+---

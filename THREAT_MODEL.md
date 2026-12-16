@@ -227,14 +227,17 @@ PyHSM acknowledges this limitation in its scope statement.
 10. **Replay and parameter tampering on the IPC socket (closed in v2.4.0).** Before v2.4.0 the request token covered only the request id and operation, so a captured request could be replayed, or reused with different parameters. Version-2 authentication covers the whole request and a timestamp, and each request id is accepted once within the replay window. `--allow-legacy-auth` re-opens the tampering gap for old clients and should be used only during migration.
 
 
-## Post-Quantum Cryptography Threat Considerations
+## Post-Quantum Cryptography Threat Considerations (v2.5.0)
 
-- **Framework structural status:** PQC parameter identifiers are declared and validated within the software boundary. No custom cryptographic implementations are present.
-- **Operational status:** Functional PQC operations (key generation, encapsulation, decapsulation, signing, verification) are not yet implemented. Depend on maintained library integrations.
-- **Threat model boundary:** PQC framework operates within the existing software boundary. Root-level key extraction considerations remain the same as classical operations (acknowledged as out-of-scope, same as entry #4 in Known Limitations).
-- **Zeroization limitation:** Python str immutability affects PQC JWK zeroization similarly to classical keys (documented in jwk.py MEMORY SAFETY WARNING).
-- **COSE/PKCS#8 evaluation:** Recommended as part of deployment threat model assessment for PQC key encoding choices.
-- **Supply chain:** No new third-party dependencies added at framework level; provider integrations will depend on maintained cryptographic library versions.
+- **Framework structural status:** 18 PQC parameter identifiers (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205) are declared and strictly validated. No custom Kyber, Dilithium, or SPHINCS+ implementations are present.
+- **Operational status / fail-closed behavior:** PQC key generation, encapsulation, decapsulation, signing, verification, and hybrid KEM+KDF+AEAD operations raise `PQCUnsupportedError` until a maintained provider is registered. This prevents silent use of an unavailable or substituted algorithm; an unconfigured deployment is classical-only, not "PQC enabled."
+- **Algorithm confusion:** ML-KEM, ML-DSA, and SLH-DSA identifiers are validated by separate functions; cross-family use is rejected. Provider registration is unique per parameter set. These controls mitigate downgrade and cross-algorithm confusion when providers are eventually added.
+- **KEM is not a wrapping primitive:** ML-KEM yields a shared secret, so using it as a direct AES-KWP replacement would be an architectural error. The supported design is encapsulation → HKDF → AEAD, with algorithm identifiers and encapsulation metadata preserved for decryption.
+- **Threat model boundary:** The PQC framework operates within the existing software boundary. Root-level key extraction considerations remain the same as classical operations (out of scope, entry #4 in Known Limitations).
+- **Zeroization limitation:** Python `str` immutability affects PQC JWK zeroization similarly to classical keys (documented in `hsm/jwk.py` MEMORY SAFETY WARNING); dict entries can be cleared, but prior immutable strings may remain until garbage collection.
+- **COSE/PKCS#8 evaluation:** Include COSE (RFC 9053) and PKCS#8 (RFC 5958) in the deployment threat model assessment instead of assuming JWK (RFC 7517) is suitable for every PQC key type.
+- **Supply chain:** No new third-party dependencies are added at framework level. Concrete provider integrations will expand the trusted computing base and must be pinned, audited, and verified like existing dependencies.
+- **Verification:** `tests/test_pqc_security.py` adds 22 tests across 9 groups; no classical security control is relaxed by the v2.5.0 framework.
 ---
 
 ## Comparison to Hardware HSM Threat Coverage

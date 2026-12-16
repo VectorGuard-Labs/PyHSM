@@ -58,6 +58,7 @@ No custom or novel cryptographic primitives are used.
 | Key derivation | HKDF-SHA256 | RFC 5869 extract+expand | RFC 5869 |
 | MAC | HMAC-SHA256 | — | FIPS 198-1 |
 | Audit HMAC key derivation | Argon2id → HKDF-SHA256 | Per-instance salt | — |
+| PQC (v2.5.0, framework only) | ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) | 18 declared parameter sets; no operational implementation until a maintained provider is registered | FIPS 203/204/205 |
 
 ### 2.2 Minimum Key Sizes
 
@@ -318,7 +319,7 @@ The following threats are **explicitly outside PyHSM's security boundary**:
 
 PyHSM maintains the following security testing baseline:
 
-- **Unit tests:** ≥ 73% line and branch coverage (Python layer; 411 tests as of v2.4.0)
+- **Unit tests:** ≥ 73% line and branch coverage (Python layer; 411 tests as of v2.4.0, plus 22 PQC framework security tests added in v2.5.0)
 - **Known-Answer Tests (KATs):** Run on every `PyHSM` instantiation via
   `run_self_tests()`. Fail-fast on any mismatch. As of v2.2.0, covers all
   10 primitives in active use: AES-256-GCM, PBKDF2-SHA256, HMAC-SHA256,
@@ -411,10 +412,14 @@ internal security audit:
 | 9 | Adversarial test suite expanded (AT-AS, AT-KS-EX) | Verification | 12 asymmetric key constraint tests; 7 key-separation cryptographic property tests |
 | 10 | Total test count: 391 (up from 142 at v2.3.1) | Verification | IPC adversarial, Hypothesis property, lifecycle/recovery, Ethereum, cross-process audit |
 
-## Post-Quantum Cryptography Policy
+## Post-Quantum Cryptography Policy (v2.5.0)
 
-- Framework declaration: PyHSM declares 18 PQC key type identifiers (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205) for algorithm agility.
-- Operational status: PQC operations are not yet functional. Framework provides type-safe identifier enumeration, validation, and provider abstraction for future library integrations.
-- No custom crypto: All PQC parameter identifiers are FIPS 203/204/205 compliant. No custom Kyber, Dilithium, or SPHINCS+ implementations.
-- License implications: AGPL-3.0 terms apply. Commercial PQC deployments require separate licensing (see COMMERCIAL_LICENSE.md).
-- Migration path: When maintained library bindings are available, integration follows the provider abstraction pattern (PQCKEMProvider / PQCSignatureProvider / ProviderRegistry).
+- **Framework declaration:** PyHSM declares 18 PQC key type identifiers (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205) for algorithm agility. They are registered in `_ALL_KEY_TYPES` (27 total including 9 classical) but are not operational key types.
+- **Operational status:** PQC operations are not yet functional. `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. Provider discovery must not silently fall back to a different algorithm.
+- **No custom crypto:** All PQC parameter identifiers are FIPS 203/204/205 names. PyHSM does not implement Kyber, Dilithium, or SPHINCS+ itself and adds no PQC runtime dependency. Maintained bindings must be integrated and validated before enabling PQC operations.
+- **Hybrid key establishment:** ML-KEM establishes a shared secret; it does not replace AES-KWP. The approved design direction is ML-KEM encapsulation → HKDF → AEAD. Classical keys retain AES-KWP wrapping.
+- **Provider security:** `PQCKEMProvider` and `PQCSignatureProvider` isolate library code behind explicit interfaces; `ProviderRegistry` enforces unique parameter-set registration and capability discovery; errors are explicit (`PQCConfigurationError`, `PQCProviderNotFoundError`, `PQCUnsupportedError`).
+- **Verification:** `tests/test_pqc_security.py` provides 22 security tests across 9 groups covering identifiers, malformed inputs, tamper paths, cross-family confusion, provider failures, serialization/zeroization, concurrency, and FIPS mapping.
+- **Key encoding and zeroization:** Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for PQC key encoding. Python `str` immutability limits guaranteed erasure to dict-entry clearing; original strings may remain until garbage collection.
+- **License implications:** AGPL-3.0 terms apply. Commercial PQC deployments require separate licensing (see COMMERCIAL_LICENSE.md).
+- **Migration path:** When maintained library bindings are available, integration follows the provider abstraction pattern (PQCKEMProvider / PQCSignatureProvider / ProviderRegistry); classical keys and existing keystores require no migration.

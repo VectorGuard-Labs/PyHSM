@@ -6,6 +6,21 @@ Repository: https://github.com/VectorGuard-Labs/PyHSM
 
 ---
 
+## [2.5.0] — 2026-12-15
+
+**Post-quantum cryptography framework (structural integration; no functional PQC operations yet)**
+
+- **FIPS 203/204/205 key type identifiers.** 18 PQC key types declared in `hsm/core.py`: 3 ML-KEM (512/768/1024), 3 ML-DSA (44/65/87), and 12 SLH-DSA (SHA2 and SHAKE, `s`/`f` variants). `_ALL_KEY_TYPES` now holds 27 identifiers: 9 classical + 18 PQC.
+- **Provider abstraction layer.** New `hsm/pqc_provider.py` provides `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, canonical identifier tuples, `validate_pqc_identifier()` plus family-specific validators, and `PQCError` subclasses (`PQCConfigurationError`, `PQCUnsupportedError`, `PQCProviderNotFoundError`, `PQCKeyTypeError`). Duplicate registration and unknown providers fail explicitly; capability discovery is available per family.
+- **KEM is not AES-KWP.** ML-KEM establishes a shared secret and does not directly replace AES-KWP. The documented hybrid pattern is ML-KEM encapsulation → HKDF → AEAD; `hybrid_encapsulate_then_encrypt()` is the reference skeleton. Classical keys continue to use the existing AES-KWP wrapping path unchanged.
+- **Fail-closed PQC operations.** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. `initialize_pqc_providers()` attempts to load bindings and leaves PyHSM in classical-only mode when none are available. No custom Kyber, Dilithium, or SPHINCS+ implementations; no new runtime dependencies.
+- **Security verification.** `tests/test_pqc_security.py` adds 22 tests in 9 groups: identifier validation, malformed-input rejection, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization/zeroization round-trips, concurrency safety, and end-to-end FIPS-family mapping.
+- **Security limitations documented.** Functional PQC requires external maintained library integrations and validation; Python `str` zeroization remains best-effort because strings are immutable; COSE (RFC 9053) / PKCS#8 (RFC 5958) should be evaluated for PQC key encoding instead of assuming JWK is sufficient.
+- **Backward compatibility.** All 9 classical key types, existing APIs, keystores, license tokens, audit chains, and IPC authentication are unchanged. No breaking changes.
+- **Documentation.** `SECURITY.md`, `SECURITY_POLICY.md`, `COMPLIANCE.md`, `THREAT_MODEL.md`, `HARDENING.md`, `COMMERCIAL_LICENSE.md`, `docs/FAQ.md`, and `pyhsm-ts/OPERATIONS.md` updated for the v2.5.0 PQC framework.
+
+---
+
 ## [2.4.0] — 2026-11-20 (**breaking change to the IPC protocol**)
 
 **IPC authentication version 2, replay protection, peer identity, safe errors; dependency and container fixes**
@@ -16,19 +31,8 @@ Repository: https://github.com/VectorGuard-Labs/PyHSM
 - **cryptography 47.0.0 → 50.0.0** (7 advisories). The lock is split: `requirements.lock` is runtime only and is what the image installs; test tools moved to `requirements-dev.lock` (pytest 8.3.5 there has PYSEC-2026-1845; development machines only).
 - **The Dockerfile builds.** The multi-line `HEALTHCHECK` was not valid Dockerfile syntax. The health check is now `healthcheck.py`, which authenticates (the old one could never pass, since the server requires authentication), so run the container with `PYHSM_IPC_SECRET` (or `PYHSM_IPC_SECRET_FILE`) set.
 - New tests: `tests/test_ipc_auth_v2.py` (19), including a frozen signing vector that other-language clients must reproduce.
-### v2.5.0 (2026-12-15)
-
-**Post-Quantum Cryptography Framework Release**
-
-- **PQC framework structural release.** 18 post-quantum key type identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); 3-layer architecture (KEM, Signatures, Infrastructure); KEM != AES-KWP: hybrid encapsulation+KDF+AEAD pattern recommended; provider abstraction for algorithm agility; 142/142 core tests pass, 0 regressions; backward compatible with all 9 classical key types.
-- **Provider abstraction layer.** PQCKEMProvider, PQCSignatureProvider, ProviderRegistry with strict identifier validation and capability discovery. No custom cryptographic implementations; maintained library bindings required for functional PQC operations.
-- **Security verification.** 22 security verification tests across 9 test groups covering identifier validation, negative testing, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization round-trips, and concurrency safety.
-- **Backward compatibility.** All 9 classical key types fully functional; no breaking changes to existing APIs; 188/188 tests pass with 0 failures.
-- **Security limitations documented.** No custom cryptographic implementations; functional PQC support requires external Python library integrations; Python str immutability zeroization limitation; COSE/PKCS#8 interoperability evaluation recommended.
-
 - **`pycryptodome` added to `requirements.lock`** (3.23.0, hash-pinned; `pyproject.toml` now `<4`). It was declared but not locked, and `hsm/ethereum.py` imports it only when an `eth-*` operation runs, so those operations failed in the container without anyone noticing.
-- **PQC framework structural release.** 18 post-quantum key type identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); 3-layer architecture (KEM, Signatures, Infrastructure); KEM 
-eq AES-KWP: hybrid encapsulation+KDF+AEAD pattern recommended; provider abstraction for algorithm agility; 142/142 core tests pass, 0 regressions; backward compatible with all 9 classical key types.- **Flaky Shamir property test fixed.** `test_fewer_than_threshold_shares_never_recover_secret` asserted that k-1 shares never yield the secret, but for a 1-byte secret a random reconstruction matches 1 time in 256, so the test failed about one run in three. It now uses secrets of at least 16 bytes, and a new fixed-seed test checks that short secrets are recovered from k-1 shares only at chance rate (measured 0.45% against 0.39% expected; a broken threshold gives 100%). Not a Shamir flaw.
+- **Flaky Shamir property test fixed.** `test_fewer_than_threshold_shares_never_recover_secret` asserted that k-1 shares never yield the secret, but for a 1-byte secret a random reconstruction matches 1 time in 256, so the test failed about one run in three. It now uses secrets of at least 16 bytes, and a new fixed-seed test checks that short secrets are recovered from k-1 shares only at chance rate (measured 0.45% against 0.39% expected; a broken threshold gives 100%). Not a Shamir flaw.
 - **Generated files are no longer tracked:** `__pycache__/`, `*.pyc`, `.coverage`, `*.egg-info/` and friends are in `.gitignore` and removed from the index (39 files), so running the tests no longer dirties the working tree.
 
 ---

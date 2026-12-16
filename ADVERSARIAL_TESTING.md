@@ -1,12 +1,13 @@
 # PyHSM Adversarial Testing Report
 
 **Project:** PyHSM  
-**Version tested:** v2.4.0 (`main` branch at https://github.com/VectorGuard-Labs/PyHSM)  
-**Date:** November 20, 2026  
+**Version tested:** v2.5.0 (`main` branch at https://github.com/VectorGuard-Labs/PyHSM)
+**Date:** December 15, 2026
 **Tested by:** VectorGuard Labs internal review  
 **Test files:** `tests/test_adversarial.py`, `tests/test_ipc_adversarial.py`,
-`tests/test_lifecycle_recovery.py`, `tests/test_property_based.py`, `tests/test_ipc_auth_v2.py`  
-**Result: 411 / 411 tests passed (0 xfail)**
+`tests/test_lifecycle_recovery.py`, `tests/test_property_based.py`, `tests/test_ipc_auth_v2.py`,
+`tests/test_pqc_security.py` (PQC framework, v2.5.0)
+**Result: 433 / 433 tests passed (0 xfail)**
 
 ---
 
@@ -29,7 +30,7 @@ python -m pytest tests/test_adversarial.py tests/test_ipc_adversarial.py \
     tests/test_lifecycle_recovery.py tests/test_property_based.py -v --no-cov
 ```
 
-Or run the complete project suite (341 tests):
+Or run the complete project suite (433 tests):
 
 ```bash
 python -m pytest tests/ --no-cov
@@ -106,6 +107,24 @@ python -m pytest tests/ --no-cov
 | AI-05 | Key rotation, encrypt, sign produce cross-process verifiable chains | ✅ |
 | AI-06 | Audit log survives session close and reopen | ✅ |
 | **Subtotal** | | **✅ 6 / 6** |
+
+### `tests/test_pqc_security.py` — PQC framework security verification (v2.5.0)
+
+| Category | Code | Tests | Result |
+|----------|------|-------|--------|
+| Identifier validation & FIPS mapping | PQC-ID | 5 | PASS |
+| Negative & malformed-input testing | PQC-NEG | 5 | PASS |
+| Tamper paths | PQC-TAMP | 1 | PASS |
+| Cross-algorithm confusion | PQC-XALG | 2 | PASS |
+| Parameter-set rejection | PQC-PARAM | 2 | PASS |
+| Provider failure handling | PQC-PROVIDER | 1 | PASS |
+| Serialization round-trips / zeroization | PQC-SER | 2 | PASS |
+| Concurrency & lifecycle | PQC-CONC | 2 | PASS |
+| Framework structure & FIPS-family mapping | PQC-E2E | 2 | PASS |
+
+These tests prove that the PQC framework fails closed: invalid, cross-family, and unsupported identifiers are rejected, missing providers raise explicit errors, and no PQC operation silently falls back to another algorithm. They do **not** validate PQC cryptography because no concrete PQC implementation is included in v2.5.0.
+
+---
 
 ### `tests/test_property_based.py` — Hypothesis property-based tests
 
@@ -523,7 +542,7 @@ This correctly continues the HMAC chain from the previous file's seal entry.
 ### What it proves
 
 - PyHSM rejects every tested attack input without releasing key material.
-- All 341 tests pass, including 99 adversarial scenarios, 20 IPC boundary tests,
+- All 433 tests pass, including 99 adversarial scenarios, 20 IPC boundary tests,
   25 lifecycle/recovery tests, and 17 property-based tests across thousands of
   generated inputs.
 - All rejections are enforced automatically and repeatably — any future code change

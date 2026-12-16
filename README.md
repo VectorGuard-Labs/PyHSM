@@ -2,6 +2,19 @@
 
 ## Changelog
 
+### v2.5.0 (2026-12-15)
+
+**Post-quantum cryptography framework (structural integration; no functional PQC operations yet)**
+
+- **FIPS 203/204/205 identifiers.** 18 PQC key types are declared: 3 ML-KEM (FIPS 203), 3 ML-DSA (FIPS 204), and 12 SLH-DSA (FIPS 205: 6 SHA2 + 6 SHAKE). They are members of `_ALL_KEY_TYPES` alongside all 9 classical key types.
+- **Provider abstraction.** New `hsm/pqc_provider.py` defines `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, canonical identifier validation, and a PQC exception hierarchy. Concrete bindings must come from maintained cryptographic libraries; PyHSM ships no custom Kyber, Dilithium, or SPHINCS+ implementation.
+- **Hybrid design, not KEM-as-key-wrap.** ML-KEM establishes a shared secret and does **not** replace AES-KWP. The documented PQC key-establishment pattern is ML-KEM encapsulation → HKDF → AEAD; classical keys continue to use AES-KWP unchanged.
+- **Security verification.** `tests/test_pqc_security.py` adds 22 tests in 9 groups: identifier validation, malformed input rejection, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization/zeroization, concurrency safety, and FIPS-family mapping.
+- **Backward compatibility.** All 9 classical key types, existing keystores, license tokens, audit chains, and IPC authentication are unchanged. No new runtime dependencies.
+- **Explicit limitations.** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. Python `str` zeroization remains best-effort; COSE/PKCS#8 should be evaluated for PQC key encoding.
+
+---
+
 ### v2.4.0 (2026-11-20)
 
 **Breaking change to the IPC protocol.** Request authentication version 2, replay protection, kernel-verified callers, and errors that leak nothing. Upgrade servers and clients together.
@@ -380,6 +393,7 @@ Most applications that need key management face a difficult choice: implement it
 - 80%+ code coverage enforced in CI (73%+ for Python layer as of v2.3.1)
 - Reproducible builds via pinned dependency lockfile
 - 391 Python tests (adversarial, IPC adversarial, property-based, lifecycle/recovery, Ethereum, cross-process audit integration)
+- PQC framework (v2.5.0): 18 FIPS 203/204/205 key type identifiers, provider abstraction, and 22 security verification tests; classical operations unchanged
 
 ---
 
@@ -1446,38 +1460,47 @@ See [`pyhsm-ts/OPERATIONS.md`](pyhsm-ts/OPERATIONS.md) for the full operator gui
 
 ## Post-Quantum Cryptography Framework
 
-### Status: Structural Framework Complete (v2.4.0)
+### Status: Structural Framework Complete (v2.5.0)
 
-PyHSM now includes a structural PQC framework enabling future post-quantum cryptography integration while maintaining full backward compatibility with existing deployments.
+PyHSM includes a structural PQC framework for post-quantum algorithm agility while maintaining full backward compatibility with existing deployments. The framework is **not yet functional cryptography**: parameter identifiers, validation, and provider interfaces are implemented; concrete PQC algorithms must come from maintained library bindings.
 
-**Key Changes:**
-- **18 PQC key type identifiers** declared: 3 ML-KEM (FIPS 203 - Kyber-512/768/1024), 3 ML-DSA (FIPS 204 - Dilithium-4/6/87), 12 SLH-DSA (FIPS 205 - 6 SHA2-based + 6 SHAKE-based parameter sets)
-- **KEM 
-eq AES-KWP**: ML-KEM establishes a shared secret; it is NOT a replacement for AES-KWP. A hybrid architecture is recommended: encapsulate → KDF → AEAD.
-- **3-Layer Architecture**: Layer 1 (PQC Key Encapsulation), Layer 2 (PQC Digital Signatures), Layer 3 (PyHSM Security Infrastructure - unchanged)
-- **Provider Abstraction**: Algorithm-agnostic provider pattern enabling integration of maintained cryptographic library bindings without codebase coupling
-- **Security Limitations**: No custom cryptographic implementations; functional PQC support requires external library integrations; Python str immutability zeroization limitation documented; COSE/PKCS#8 interoperability evaluation recommended
-- **Backward Compatibility**: All 9 classical key types fully functional; no breaking changes to existing APIs; 142/142 core tests pass
+**Architecture (3 layers):**
 
-**Test Results:** 188/188 tests pass across all test suites (142 core + 24 property/audit + 22 security); 0 failures introduced
+1. **KEM layer (FIPS 203):** 3 ML-KEM identifiers (`pqc-ml-kem-512`, `pqc-ml-kem-768`, `pqc-ml-kem-1024`). ML-KEM establishes a shared secret; it is **not** a replacement for AES-KWP. The recommended hybrid pattern is ML-KEM encapsulation → HKDF key derivation → AEAD (AES-256-GCM), with ciphertext, encapsulation output, algorithm IDs, and metadata stored together.
+2. **Signature layer (FIPS 204/205):** 3 ML-DSA identifiers (44/65/87) and 12 SLH-DSA identifiers (SHA2 and SHAKE, `s`/`f` variants). ML-DSA and SLH-DSA are separate families and cannot be confused by validation.
+3. **Infrastructure layer:** Existing PyHSM controls remain unchanged — AES-KWP wrapping, Argon2id, HKDF key separation, per-key policies, audit chaining, IPC authentication, licensing, metrics, and backup/rotation.
 
-**Related Files:**
-- `hsm/core.py`: PQC key type framework, identifier corrections, architecture
-- `hsm/jwk.py`: Enhanced MEMORY SAFETY WARNING with Python str zeroization limitation and COSE/PKCS#8 guidance
-- `hsm/pqc_provider.py`: Provider abstraction layer (KEM/signature interfaces, ProviderRegistry)
-- `tests/test_pqc_security.py`: 22 security verification tests
-- `PQC_FRAMEWORK_ISSUES_FIXED.md`: Detailed issue tracking
-- `PHASE_1_STANDARDS_ALIGNMENT.md`: Phase 1 standards compliance
-- `PHASE_5_REPORT.md`: Regression and release report
+**Provider abstraction:** `hsm/pqc_provider.py` defines `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, canonical identifier tuples, `validate_pqc_identifier()` / family-specific validators, and `PQCError` subclasses (`PQCConfigurationError`, `PQCUnsupportedError`, `PQCProviderNotFoundError`, `PQCKeyTypeError`). Registration is strict: duplicate parameter sets and unknown providers raise explicit errors; there are no silent fallbacks.
 
-**Related Directives:**
-- Phase 1: Complete Standards Alignment
-- Phase 2: Provider Architecture
-- Phase 3: PQC Key Lifecycle
-- Phase 4: Security Verification
-- Phase 5: Regression and Release
+**Operational status (fail closed):**
 
-------
+| Function | Status without a registered provider |
+|---|---|
+| `generate_pqc_key()` | Raises `PQCUnsupportedError` |
+| `pqc_encapsulate()` / `pqc_decapsulate()` | Raise `PQCUnsupportedError` |
+| `pqc_sign()` / `pqc_verify()` | Raise `PQCUnsupportedError` |
+| `hybrid_encapsulate_then_encrypt()` | Raises `PQCUnsupportedError` |
+
+`initialize_pqc_providers()` attempts to load maintained bindings and returns an empty mapping (classical-only mode) when none are available. Do not use PyHSM for production PQC operations until a maintained provider is integrated and validated.
+
+**Security and interoperability notes:**
+
+- No custom Kyber, Dilithium, or SPHINCS+ implementations; no new runtime dependencies.
+- `tests/test_pqc_security.py`: 22 security tests across 9 groups covering identifier validation, negative testing, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization round-trips, concurrency safety, and FIPS-family mapping.
+- Python `str` immutability means `zeroize_jwk()` clears dict entries but cannot guarantee erasure of previously created immutable strings from the CPython heap.
+- JWK (RFC 7517) may not be the right encoding for every PQC key type; evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for the deployment environment.
+- Framework coverage in `tests/test_pqc_security.py`: all 18 identifiers, 27 total key types (9 classical + 18 PQC), 0 classical regressions.
+
+**Related files:**
+
+- `hsm/core.py` — PQC identifiers, key-type registry, operation stubs, hybrid KEM+KDF+AEAD reference pattern
+- `hsm/pqc_provider.py` — Provider interfaces, registry, identifier validation, exception hierarchy
+- `hsm/jwk.py` — Memory-safety/zeroization guidance for PQC key material
+- `tests/test_pqc_security.py` — Security verification suite
+- `PHASE_1_STANDARDS_ALIGNMENT.md` — FIPS parameter-set alignment
+- `PHASE_5_REPORT.md` — Regression and release report
+
+---
 
 ## License
 

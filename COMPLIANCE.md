@@ -5,8 +5,8 @@ satisfies, which it partially satisfies, and which are out of scope. It is
 intended for security auditors, compliance officers, and institutional
 procurement teams evaluating PyHSM for regulated deployments.
 
-**Last reviewed:** 2026-11-02
-**PyHSM version:** 2.3.7
+**Last reviewed:** 2026-12-15
+**PyHSM version:** 2.5.0
 
 ---
 
@@ -18,6 +18,17 @@ environments where certification of the specific binary is mandatory
 (PCI-DSS Level 1 SAQ D, U.S. Federal FedRAMP High, DoD IL4+), a
 validated hardware HSM is required. PyHSM is appropriate as a software
 KMS for all other environments where software key protection is acceptable.
+
+---
+
+## v2.5.0 Post-Quantum Framework Changes
+
+| Change | Compliance Impact |
+|---|---|
+| PQC framework (18 FIPS 203/204/205 identifiers, provider abstraction) | Adds a structured, fail-closed migration path toward post-quantum algorithms; no change to current compliance posture because no PQC operation is enabled |
+| Fail-closed PQC operations (`PQCUnsupportedError` until maintained provider) | Prevents unsupported/custom primitives from being used silently; supports NIST SP 800-57 algorithm-selection controls |
+| 22 PQC security verification tests (9 groups) | Adds evidence for identifier integrity, cross-family separation, provider failure handling, and serialization/zeroization behavior |
+| No new runtime dependencies; classical operations unchanged | Existing SOC 2, PCI-DSS, HIPAA, ISO 27001, and FedRAMP control evidence remains valid |
 
 ---
 
@@ -398,11 +409,15 @@ must be implemented by the data controller.
 
 ## Post-Quantum Cryptography Framework
 
-The PQC framework provides structural support for post-quantum cryptography alignment with FIPS 203/204/205.
-- **Declared parameter sets:** 18 PQC key types (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205)
-- **Functional status:** Framework-declared but operationally inactive until maintained library integrations are loaded
-- **Compliance status:** Parameter identifiers are FIPS 203/204/205 compliant; no custom implementations. Full compliance certification would require NIST-validated modules and library bindings.
-- ** backward compatibility:** All 9 classical key types and operations remain fully functional and compliant with existing frameworks (SOC 2, ISO 27001, PCI-DSS, HIPAA, FedRAMP as documented in this module).
+The v2.5.0 PQC framework provides structural support for post-quantum cryptography alignment with FIPS 203/204/205.
+
+- **Declared parameter sets:** 18 PQC key types (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205), in addition to the 9 classical key types.
+- **Functional status:** Framework-declared but operationally inactive. `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered.
+- **Compliance status:** Parameter identifiers use FIPS 203/204/205 names; there are no custom implementations. Identifier names alone are not compliance certification: NIST-validated modules, maintained bindings, and a FIPS 140-3 assessment are required before claiming PQC compliance.
+- **Provider controls:** `hsm/pqc_provider.py` enforces strict family-specific validation, duplicate-registration rejection, capability discovery, and explicit errors (`PQCConfigurationError`, `PQCProviderNotFoundError`, `PQCUnsupportedError`), preventing silent algorithm substitution.
+- **Architecture:** ML-KEM is not treated as a replacement for AES-KWP. The intended PQC key-establishment construction is ML-KEM encapsulation → HKDF → AEAD; classical keys retain AES-KWP wrapping.
+- **Verification evidence:** `tests/test_pqc_security.py` provides 22 security tests across 9 groups covering identifiers, malformed inputs, tamper paths, cross-algorithm confusion, provider failures, serialization/zeroization, concurrency, and FIPS-family mapping.
+- **Backward compatibility:** All 9 classical key types and operations remain fully functional and retain the existing SOC 2, ISO 27001, PCI-DSS, HIPAA, and FedRAMP coverage documented here.
 
 ---
 

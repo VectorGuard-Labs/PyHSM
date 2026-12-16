@@ -432,8 +432,8 @@ def validate_slh_dsa_identifier(identifier: str) -> None:
 # class _SPHINCSPlusProvider(PQCSignatureProvider):
 #     """Stub: do not use in production."""
 #     @property
-    def capabilities(self) -> FrozenSet[str]:
-        return frozenset(SLH_DSA_IDENTIFIERS)
+#     def capabilities(self) -> FrozenSet[str]:
+#         return frozenset(SLH_DSA_IDENTIFIERS)
 #
 #    def sign(self, parameter_set: str, private_key: bytes, message: bytes) -> bytes:
 #        raise PQCUnsupportedError("SPHINCS+ implementation not loaded")

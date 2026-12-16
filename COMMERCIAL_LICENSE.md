@@ -155,9 +155,9 @@ Token ID     : 7bb6351d-afe2-4c7d-bd7f-1565165aca79
 Attempting to create a key beyond the tier's limit raises a
 `LicenseError` with a message directing you to upgrade.
 
-## Post-Quantum Cryptography Licensing
+## Post-Quantum Cryptography Licensing (v2.5.0)
 
-- **Framework framework:** PQC parameter identifiers are declared under the AGPL-3.0-or-later license terms.
-- **Functional status:** PQC operations are not yet implemented. Framework provides structural identifier enumeration and provider abstraction for future algorithm additions.
-- **Commercial licensing:** Organizations requiring PQC capability for commercial products should contact VectorGuard Labs (pavon@vectorguardlabs.com) for licensing terms beyond AGPL-3.0 obligations.
-- **Integration timeline:** When maintained library bindings (Kyber, Dilithium, SPHINCS+) are available, licensing terms will be updated to cover PQC operations. Until then, PyHSM operates under AGPL-3.0 terms for classical cryptography only.
+- **Framework license:** The v2.5.0 PQC framework — 18 FIPS 203/204/205 parameter identifiers, `hsm/pqc_provider.py` interfaces/registry, and the 22 security verification tests — is released under the same AGPL-3.0-or-later terms as the rest of PyHSM.
+- **Functional status:** PQC operations are not yet implemented. `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until maintained library bindings are registered.
+- **Commercial licensing:** Organizations requiring PQC capability in proprietary products or network services should contact VectorGuard Labs (pavon@vectorguardlabs.com) for licensing terms beyond AGPL-3.0 obligations.
+- **Integration timeline:** When maintained Kyber, Dilithium, and SPHINCS+ bindings are integrated, licensing terms will be updated to cover functional PQC operations. Until then, PyHSM provides production classical cryptography plus a non-operational PQC framework under AGPL-3.0 terms.

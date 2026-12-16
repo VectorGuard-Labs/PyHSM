@@ -542,14 +542,17 @@ For Docker builds, the `Dockerfile` in this repository uses
 `--require-hashes` by default.
 
 
-## Post-Quantum Cryptography Hardening
+## Post-Quantum Cryptography Hardening (v2.5.0)
 
-- **Framework readiness:** PQC structural framework is in place (18 parameter identifiers, 3-layer architecture, provider abstraction). No custom cryptographic implementations.
-- **Library integration required:** Functional PQC operations require maintained cryptographic library bindings (Kyber, Dilithium, SPHINCS+). Plan for integration when libraries are available.
-- **Zeroization guidance:** Python str immutability limitation documented; `zeroize_jwk()` removes key material from dict objects only; original string objects may linger until GC.
-- **Key lifecycle:** Classical key lifecycle (generate, wrap, persist, rotate, destroy) remains unchanged. PQC key lifecycle will follow similar patterns once providers are integrated.
-- **Interoperability:** COSE (RFC 9053) and PKCS#8 (RFC 5958) encoding evaluation recommended for PQC key types rather than assuming JWK serialization is optimal.
-- **Audit and monitoring:** Existing audit logging, key policies, and rotation procedures apply to classical keys. PQC key lifecycle procedures will be documented when providers are integrated.
+- **Framework readiness:** The 3-layer PQC framework is in place: KEM (3 ML-KEM identifiers), signatures (3 ML-DSA + 12 SLH-DSA identifiers), and the unchanged PyHSM security infrastructure. No custom cryptographic implementations are included.
+- **Fail-closed deployment:** PQC operations raise `PQCUnsupportedError` until a maintained provider is registered. Treat an empty `initialize_pqc_providers()` result as **classical-only mode** and alert on unexpected provider availability; never substitute a different algorithm to keep an operation running.
+- **Library integration required:** Functional PQC requires maintained Kyber/Dilithium/SPHINCS+ bindings loaded through `PQCKEMProvider`, `PQCSignatureProvider`, and `ProviderRegistry`. Pin and audit those dependencies like `cryptography` and `pycryptodome`; re-run the full suite and KATs after any provider change.
+- **Hybrid key establishment:** Use ML-KEM encapsulation → HKDF → AEAD for PQC data-encryption-key protection; do not treat ML-KEM output as an AES-KWP replacement. Store algorithm identifiers and encapsulation metadata with the ciphertext.
+- **Zeroization guidance:** Python `str` immutability limits erasure to dict-entry clearing in `zeroize_jwk()`; original string objects may linger until GC. Prefer mutable `bytearray`/`SecureBytes` for any key material supplied to future providers.
+- **Key lifecycle:** Classical lifecycle (generate, wrap, persist, rotate, destroy) is unchanged. PQC key lifecycle procedures (rotation cadence, provider-backed destruction, backup encoding) must be written and tested when providers are integrated.
+- **Interoperability:** Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) encoding for PQC key types rather than assuming JWK serialization is optimal.
+- **Audit and monitoring:** Existing audit logging, key policies, rate limiting, and rotation procedures apply to classical keys. Log provider registration/capability changes as security events once PQC is enabled.
+- **Verification:** Run `tests/test_pqc_security.py` (22 tests, 9 groups) in CI; it verifies identifier integrity, cross-family separation, provider failure handling, serialization/zeroization, and concurrency behavior.
 
 ---
 

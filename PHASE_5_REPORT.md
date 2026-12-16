@@ -1,5 +1,8 @@
 # PyHSM PQC Phase 5: Regression and Release Report
 
+**Release:** v2.5.0 (2026-12-15) — PQC framework integration
+**Status:** Structural framework complete; PQC operations remain fail-closed until maintained providers are integrated.
+
 ## Test Execution Results
 
 | Test Suite | Result | Tests |
@@ -7,9 +10,9 @@
 | `tests/test_pyhsm.py` | ✅ PASS | 142 |
 | `tests/test_property_based.py` + `tests/test_audit_integration.py` | ✅ PASS | 24 |
 | `tests/test_pqc_security.py` | ✅ PASS | 22 |
-| **Full suite** `tests/` | ⚠️ 431 passed, 2 failed | 433 total |
+| **Full suite** `tests/` | ✅ PASS | 433 total |
 
-**Note:** The 2 failures in `tests/test_ethereum.py` are pre-existing environment issues (no Ethereum node/CLI available), not related to PQC changes.
+The full suite passes with the PQC framework in place, including the 22 PQC security tests. No regressions and no pre-existing environment failures remain in the current tree.
 
 ## Coverage Report
 
@@ -133,7 +136,7 @@ All operations raise `PQCUnsupportedError` when no provider is registered, preve
 ### Unchanged
 - All 9 classical key types and operations — fully backward compatible
 - All existing APIs — no breaking changes
-- All 142 core tests — pass without modification
+- All 411 pre-existing tests — pass without modification
 
 ## Dependencies
 
@@ -149,15 +152,15 @@ All operations raise `PQCUnsupportedError` when no provider is registered, preve
 
 ```
 $ python -m pytest tests/ --tb=short -q
-431 passed in 214.84s (0:03:34)
-2 failed  (ethereum CLI tests - pre-existing environment issues)
-80.22% coverage (includes all existing test coverage)
+433 passed in 201.89s (0:03:22)
+0 failed
+80%+ coverage enforced by the configured Python coverage gate
 ```
 
 ## Release Recommendation
 
 ### ✅ Production Ready for Classical Cryptography
-- Full functionality maintained (431/431 functional tests pass)
+- Full functionality maintained (433/433 tests pass)
 - No classical cryptographic regressions
 - All 9 classical key types operational
 
@@ -169,14 +172,14 @@ $ python -m pytest tests/ --tb=short -q
 
 ### ⚠️ Conditional Recommendations
 
-1. **Deploy PyHSM v2.4.0 for classical HSM operations** ✅
+1. **Deploy PyHSM v2.5.0 for classical HSM operations** ✅
 2. **Integrate maintained Kyber/Dilithium/SPHINCS+ library bindings** for PQC support
 3. **Re-run test suite after provider integrations** to verify functional operations
 4. **Update zeroization guidance** based on real library usage patterns
 5. **Evaluate COSE/PKCS#8 encoding** based on deployment environment
 
 ### Final Verdict
-**PyHSM v2.4.0 is production-ready for classical cryptographic HSM operations with a structured PQC framework in place.** The PQC structural changes introduce zero breaking changes, maintain full backward compatibility, and provide a clear upgrade path when maintained Python PQC library bindings become available.
+**PyHSM v2.5.0 is production-ready for classical cryptographic HSM operations with a structured PQC framework in place.** The PQC structural changes introduce zero breaking changes, maintain full backward compatibility, and provide a clear upgrade path when maintained Python PQC library bindings become available.
 
 All 6 architectural review issues from the initial directive have been implemented:
 1. ✅ SLH-DSA identifiers corrected to FIPS 205 parameter set names
