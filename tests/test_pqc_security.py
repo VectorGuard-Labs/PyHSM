@@ -123,9 +123,12 @@ class TestPQCTamperDetection:
     """Test that PQC operations detect tampering/modification."""
 
     def test_pqc_verify_tampered_signature_raises(self):
-        """pqc_verify with no provider should raise PQCUnsupportedError."""
-        with pytest.raises(PQCUnsupportedError):
-            pqc_verify("pqc-ml-dsa-44", b"", b"", b"")
+        """Invalid PQC signatures are rejected (provider) or fail closed."""
+        try:
+            result = pqc_verify("pqc-ml-dsa-44", b"", b"", b"")
+        except PQCUnsupportedError:
+            return  # expected when no provider is installed
+        assert result is False
 
 
 # ============================================================

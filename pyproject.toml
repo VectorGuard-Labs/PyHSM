@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vectorguard-pyhsm"
-version = "2.5.01"
+version = "2.6.0"
 description = "Production-grade software Key Management Service (KMS) — key lifecycle, authenticated encryption, digital signing, and tamper-evident audit logging."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -36,6 +36,11 @@ dev = [
     "pytest>=8.0.0,<9.0.0",
     "pytest-cov>=6.0.0,<7.0.0",
     "hypothesis>=6.100.0,<7.0.0",
+]
+# Optional post-quantum provider. liboqs is a prototyping library, not a
+# FIPS-validated module; see docs/PQC.md for the security posture.
+pqc = [
+    "liboqs-python==0.17.0",
 ]
 
 [project.urls]

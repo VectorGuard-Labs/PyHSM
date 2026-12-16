@@ -1,6 +1,6 @@
 # PyHSM PQC Phase 5: Regression and Release Report
 
-**Release:** v2.5.0 (2026-12-15) — PQC framework integration
+**Release:** v2.6.0 (2026-12-16) — Functional PQC provider integration (v2.5.0 introduced the framework)
 **Status:** Structural framework complete; PQC operations remain fail-closed until maintained providers are integrated.
 
 ## Test Execution Results
@@ -106,7 +106,7 @@ All operations raise `PQCUnsupportedError` when no provider is registered, preve
 
 ### 5. No Active PQC Key Generation/Encapsulation/Signing
 - Classical cryptography (AES, RSA, ECDSA, Ed25519) fully functional
-- PQC keys are framework-declared but operationally inactive
+- PQC keys are operational in v2.6.0 when the optional liboqs provider is installed; without it they remain fail-closed
 - Hybrid KEM+KDF+AEAD pattern documented but not auto-implemented
 
 ### 6. Threat Model Boundaries
@@ -160,7 +160,7 @@ $ python -m pytest tests/ --tb=short -q
 ## Release Recommendation
 
 ### ✅ Production Ready for Classical Cryptography
-- Full functionality maintained (433/433 tests pass)
+- Full functionality maintained (438 classical tests pass; 65 PQC framework/functional tests pass with liboqs)
 - No classical cryptographic regressions
 - All 9 classical key types operational
 
@@ -172,14 +172,14 @@ $ python -m pytest tests/ --tb=short -q
 
 ### ⚠️ Conditional Recommendations
 
-1. **Deploy PyHSM v2.5.0 for classical HSM operations** ✅
+1. **Deploy PyHSM v2.6.0 for classical HSM operations** ✅
 2. **Integrate maintained Kyber/Dilithium/SPHINCS+ library bindings** for PQC support
 3. **Re-run test suite after provider integrations** to verify functional operations
 4. **Update zeroization guidance** based on real library usage patterns
 5. **Evaluate COSE/PKCS#8 encoding** based on deployment environment
 
 ### Final Verdict
-**PyHSM v2.5.0 is production-ready for classical cryptographic HSM operations with a structured PQC framework in place.** The PQC structural changes introduce zero breaking changes, maintain full backward compatibility, and provide a clear upgrade path when maintained Python PQC library bindings become available.
+**PyHSM v2.6.0 is production-ready for classical cryptographic HSM operations and now provides functional PQC operations through the optional liboqs provider.** The PQC integration introduces no breaking changes to classical APIs. liboqs is not FIPS-validated, so PQC production assurance claims require a validated provider and independent assessment.
 
 All 6 architectural review issues from the initial directive have been implemented:
 1. ✅ SLH-DSA identifiers corrected to FIPS 205 parameter set names

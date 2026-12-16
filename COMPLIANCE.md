@@ -5,8 +5,8 @@ satisfies, which it partially satisfies, and which are out of scope. It is
 intended for security auditors, compliance officers, and institutional
 procurement teams evaluating PyHSM for regulated deployments.
 
-**Last reviewed:** 2026-12-15
-**PyHSM version:** 2.5.01
+**Last reviewed:** 2026-12-16
+**PyHSM version:** 2.6.0
 
 ---
 
@@ -21,7 +21,7 @@ KMS for all other environments where software key protection is acceptable.
 
 ---
 
-## v2.5.0 Post-Quantum Framework Changes
+## v2.6.0 Post-Quantum Framework Changes
 
 | Change | Compliance Impact |
 |---|---|
@@ -409,14 +409,15 @@ must be implemented by the data controller.
 
 ## Post-Quantum Cryptography Framework
 
-The v2.5.0 PQC framework provides structural support for post-quantum cryptography alignment with FIPS 203/204/205.
+The v2.6.0 PQC integration provides functional ML-KEM, ML-DSA, and SLH-DSA operations through the optional liboqs provider.
 
-- **Declared parameter sets:** 18 PQC key types (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205), in addition to the 9 classical key types.
-- **Functional status:** Framework-declared but operationally inactive. `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered.
-- **Compliance status:** Parameter identifiers use FIPS 203/204/205 names; there are no custom implementations. Identifier names alone are not compliance certification: NIST-validated modules, maintained bindings, and a FIPS 140-3 assessment are required before claiming PQC compliance.
+- **Supported parameter sets:** 18 PQC key types (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205), in addition to the 9 classical key types.
+- **Functional status:** Operational when `vectorguard-pyhsm[pqc]` is installed. Without the optional provider, PQC operations raise `PQCUnsupportedError`; classical operations are unaffected.
+- **Compliance status:** Parameter identifiers and liboqs mechanisms map to FIPS 203/204/205 names. PyHSM contains no custom PQC primitives. However, liboqs is not a FIPS-validated module; identifier names and functional support do not constitute FIPS 140-3 certification. NIST-validated modules and an independent assessment are required before claiming PQC compliance.
 - **Provider controls:** `hsm/pqc_provider.py` enforces strict family-specific validation, duplicate-registration rejection, capability discovery, and explicit errors (`PQCConfigurationError`, `PQCProviderNotFoundError`, `PQCUnsupportedError`), preventing silent algorithm substitution.
-- **Architecture:** ML-KEM is not treated as a replacement for AES-KWP. The intended PQC key-establishment construction is ML-KEM encapsulation → HKDF → AEAD; classical keys retain AES-KWP wrapping.
-- **Verification evidence:** `tests/test_pqc_security.py` provides 22 security tests across 9 groups covering identifiers, malformed inputs, tamper paths, cross-algorithm confusion, provider failures, serialization/zeroization, concurrency, and FIPS-family mapping.
+- **Key protection:** PQC private keys are wrapped with AES-KWP in the encrypted keystore. Existing policy, caller ACL, operation-limit, expiry, and audit controls apply to PQC operations.
+- **Architecture:** ML-KEM is not treated as a replacement for AES-KWP. `pqc_encrypt()` / `pqc_decrypt()` use ML-KEM encapsulation → HKDF-SHA256 → AES-256-GCM; classical keys retain AES-KWP wrapping.
+- **Verification evidence:** `tests/test_pqc_security.py` (22 tests) covers framework invariants and cross-family separation. `tests/test_pqc_functional.py` covers all parameter sets, persistence, tamper detection, policy enforcement, and CLI workflows.
 - **Backward compatibility:** All 9 classical key types and operations remain fully functional and retain the existing SOC 2, ISO 27001, PCI-DSS, HIPAA, and FedRAMP coverage documented here.
 
 ---

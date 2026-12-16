@@ -6,6 +6,24 @@ Repository: https://github.com/VectorGuard-Labs/PyHSM
 
 ---
 
+## [2.6.0] — 2026-12-16
+
+**Functional post-quantum cryptography through the optional liboqs provider**
+
+- **Optional provider:** `vectorguard-pyhsm[pqc]` installs `liboqs-python==0.17.0`. `hsm/pqc_liboqs.py` implements `PQCKEMProvider` and `PQCSignatureProvider` for all 18 FIPS 203/204/205 identifiers. Without the provider, PyHSM remains classical-only and PQC operations raise `PQCUnsupportedError`.
+- **ML-KEM (FIPS 203):** 512, 768, and 1024 parameter sets support key generation, encapsulation, and decapsulation. Hybrid encryption uses ML-KEM → HKDF-SHA256 → AES-256-GCM; ML-KEM is not treated as a direct AES-KWP replacement.
+- **ML-DSA (FIPS 204):** 44, 65, and 87 parameter sets support signing and verification.
+- **SLH-DSA (FIPS 205):** All 12 SHA2/SHAKE `s`/`f` parameter sets support signing and verification.
+- **Persistent keys:** `PyHSM.generate_key()` accepts PQC identifiers. Private keys are wrapped with AES-KWP in the existing encrypted keystore; public keys are stored as base64 metadata.
+- **Instance API:** Added `get_pqc_public_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, `pqc_encrypt()`, and `pqc_decrypt()`. Existing caller ACLs, operation limits, expiry, audit logging, and metrics apply.
+- **CLI:** Added `pqc-pubkey`, `pqc-encapsulate`, `pqc-decapsulate`, `pqc-sign`, `pqc-verify`, `pqc-encrypt`, and `pqc-decrypt`. `generate --type` accepts all PQC identifiers.
+- **Supply-chain controls:** Automatic liboqs download/build is blocked by default. `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is required for the upstream auto-install behavior and is documented as development-only. Provider loading is lazy and registration is explicit.
+- **Security posture:** liboqs is a prototyping library, not a FIPS 140-3 validated module. The integration is not represented as certified production PQC assurance.
+- **Verification:** New `tests/test_pqc_functional.py` covers all parameter sets, persistence, tamper detection, policy enforcement, and CLI round-trips. `tests/test_pqc_security.py` continues to cover fail-closed framework behavior.
+- **Documentation:** Added `docs/PQC.md`; updated README, SECURITY, SECURITY_POLICY, COMPLIANCE, THREAT_MODEL, HARDENING, FAQ, and operations guidance.
+
+---
+
 ## [2.5.01] — 2026-12-16
 
 **PyPI metadata refresh; no functional changes from 2.5.0**

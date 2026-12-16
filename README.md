@@ -2,6 +2,24 @@
 
 ## Changelog
 
+### v2.6.0 (2026-12-16)
+
+**Functional post-quantum cryptography through an optional liboqs provider.** This release adds ML-KEM, ML-DSA, and SLH-DSA operations, CLI commands, persistent PQC key storage, and hybrid ML-KEM + HKDF-SHA256 + AES-256-GCM encryption. Classical operations and keystores are unchanged.
+
+> **Security posture:** liboqs is a prototyping library, not a FIPS 140-3 validated module. The PQC integration is for development, testing, and migration planning. Do not claim certified or validated production PQC assurance from this provider.
+
+- **Optional dependency:** `pip install 'vectorguard-pyhsm[pqc]'` installs `liboqs-python==0.17.0`. Without it, PyHSM runs in classical-only mode and PQC operations fail closed.
+- **All 18 parameter sets functional:** 3 ML-KEM (FIPS 203), 3 ML-DSA (FIPS 204), and 12 SLH-DSA (FIPS 205), using liboqs-native implementations.
+- **Persistent PQC keys:** `generate_key()` accepts PQC identifiers. Private keys are wrapped with AES-KWP and stored in the existing encrypted keystore; public keys are stored as base64 alongside key metadata.
+- **CLI:** `pqc-pubkey`, `pqc-encapsulate`, `pqc-decapsulate`, `pqc-sign`, `pqc-verify`, `pqc-encrypt`, and `pqc-decrypt`; `generate --type` now accepts PQC identifiers.
+- **Library API:** `get_pqc_public_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, `pqc_encrypt()`, and `pqc_decrypt()` enforce existing policies, caller ACLs, operation limits, expiry, audit logging, and metrics.
+- **Hybrid key establishment:** ML-KEM is used only to establish a shared secret; HKDF-SHA256 derives a 32-byte key and AES-256-GCM protects data. ML-KEM does not replace AES-KWP.
+- **Provider controls:** Importing liboqs is lazy, and automatic liboqs download/build is blocked unless `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is explicitly set for development. Provider registration covers all 18 identifiers and rejects disabled mechanisms.
+- **Verification:** New `tests/test_pqc_functional.py` covers all parameter sets, KEM and signature round-trips, tamper detection, hybrid encryption, persistence, policy enforcement, and CLI workflows. `tests/test_pqc_security.py` continues to cover fail-closed framework behavior.
+- **Documentation:** `docs/PQC.md` contains installation, CLI, API, security posture, and limitations guidance.
+
+---
+
 ### v2.5.01 (2026-12-16)
 
 **PyPI metadata refresh; no functional changes from v2.5.0.** This release republishes the v2.5.0 package so the PyPI project description includes the PQC integration documentation. It also includes the `hsm/pqc_provider.py` stub-indentation fix.
@@ -400,8 +418,8 @@ Most applications that need key management face a difficult choice: implement it
 - Concurrency stress-tested (16 threads, data integrity proofs)
 - 80%+ code coverage enforced in CI (73%+ for Python layer as of v2.3.1)
 - Reproducible builds via pinned dependency lockfile
-- 391 Python tests (adversarial, IPC adversarial, property-based, lifecycle/recovery, Ethereum, cross-process audit integration)
-- PQC framework (v2.5.0): 18 FIPS 203/204/205 key type identifiers, provider abstraction, and 22 security verification tests; classical operations unchanged
+- 438 Python tests in the classical suite, plus PQC provider tests when liboqs is installed
+- PQC framework (v2.5.0) and optional liboqs provider (v2.6.0): 18 FIPS 203/204/205 key types, KEM/signature operations, hybrid encryption, and provider/CLI tests
 
 ---
 
@@ -500,6 +518,7 @@ python benchmarks/bench.py
   - [Library Usage](#python-library-usage)
   - [Storage Backends](#storage-backends)
   - [Architecture](#python-architecture)
+- [Post-Quantum Cryptography](#post-quantum-cryptography-framework)
 - [TypeScript Layer](#typescript-layer)
   - [Installation](#typescript-installation)
   - [Library Usage](#typescript-library-usage)
@@ -1468,45 +1487,102 @@ See [`pyhsm-ts/OPERATIONS.md`](pyhsm-ts/OPERATIONS.md) for the full operator gui
 
 ## Post-Quantum Cryptography Framework
 
-### Status: Structural Framework Complete (v2.5.01; PyPI displays 2.5.1)
+### Status: Functional with the optional liboqs provider (v2.6.0)
 
-PyHSM includes a structural PQC framework for post-quantum algorithm agility while maintaining full backward compatibility with existing deployments. The framework is **not yet functional cryptography**: parameter identifiers, validation, and provider interfaces are implemented; concrete PQC algorithms must come from maintained library bindings.
+PyHSM v2.6.0 provides ML-KEM (FIPS 203), ML-DSA (FIPS 204), and SLH-DSA
+(FIPS 205) operations through an optional liboqs-python provider. All 18
+parameter sets are supported, and PQC private keys are stored in the existing
+encrypted keystore behind AES-KWP wrapping.
 
-**Architecture (3 layers):**
+**Security posture:** liboqs is a prototyping library and not a FIPS 140-3
+validated module. The integration is suitable for development, testing,
+interoperability evaluation, and migration planning. It is not a certified
+production assurance boundary. See [docs/PQC.md](docs/PQC.md) for the full
+security guidance.
 
-1. **KEM layer (FIPS 203):** 3 ML-KEM identifiers (`pqc-ml-kem-512`, `pqc-ml-kem-768`, `pqc-ml-kem-1024`). ML-KEM establishes a shared secret; it is **not** a replacement for AES-KWP. The recommended hybrid pattern is ML-KEM encapsulation → HKDF key derivation → AEAD (AES-256-GCM), with ciphertext, encapsulation output, algorithm IDs, and metadata stored together.
+### Install the provider
+
+```bash
+pip install 'vectorguard-pyhsm[pqc]'
+```
+
+Without this extra, PyHSM runs in classical-only mode. PQC operations fail
+closed with `PQCUnsupportedError` rather than silently substituting another
+algorithm. Automatic liboqs download/build is blocked unless
+`PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is explicitly set for development.
+
+### Architecture (3 layers)
+
+1. **KEM layer (FIPS 203):** 3 ML-KEM identifiers (`pqc-ml-kem-512`, `pqc-ml-kem-768`, `pqc-ml-kem-1024`). ML-KEM establishes a shared secret; it is **not** a replacement for AES-KWP. The high-level hybrid construction is ML-KEM encapsulation → HKDF-SHA256 → AES-256-GCM.
 2. **Signature layer (FIPS 204/205):** 3 ML-DSA identifiers (44/65/87) and 12 SLH-DSA identifiers (SHA2 and SHAKE, `s`/`f` variants). ML-DSA and SLH-DSA are separate families and cannot be confused by validation.
-3. **Infrastructure layer:** Existing PyHSM controls remain unchanged — AES-KWP wrapping, Argon2id, HKDF key separation, per-key policies, audit chaining, IPC authentication, licensing, metrics, and backup/rotation.
+3. **Infrastructure layer:** Existing PyHSM controls — encrypted keystore, Argon2id, HKDF key separation, AES-KWP, per-key policies, caller ACLs, audit chaining, metrics, licensing, and backup/rotation — apply to PQC keys.
 
-**Provider abstraction:** `hsm/pqc_provider.py` defines `PQCKEMProvider`, `PQCSignatureProvider`, `ProviderRegistry`, canonical identifier tuples, `validate_pqc_identifier()` / family-specific validators, and `PQCError` subclasses (`PQCConfigurationError`, `PQCUnsupportedError`, `PQCProviderNotFoundError`, `PQCKeyTypeError`). Registration is strict: duplicate parameter sets and unknown providers raise explicit errors; there are no silent fallbacks.
+### Provider abstraction
 
-**Operational status (fail closed):**
+`hsm/pqc_provider.py` defines `PQCKEMProvider`, `PQCSignatureProvider`,
+`ProviderRegistry`, canonical identifier validation, and the PQC exception
+hierarchy. `hsm/pqc_liboqs.py` implements all 18 parameter sets through
+liboqs. `initialize_pqc_providers()` registers the provider explicitly; the
+provider is also loaded lazily on the first PQC operation.
 
-| Function | Status without a registered provider |
-|---|---|
-| `generate_pqc_key()` | Raises `PQCUnsupportedError` |
-| `pqc_encapsulate()` / `pqc_decapsulate()` | Raise `PQCUnsupportedError` |
-| `pqc_sign()` / `pqc_verify()` | Raise `PQCUnsupportedError` |
-| `hybrid_encapsulate_then_encrypt()` | Raises `PQCUnsupportedError` |
+### CLI quick start
 
-`initialize_pqc_providers()` attempts to load maintained bindings and returns an empty mapping (classical-only mode) when none are available. Do not use PyHSM for production PQC operations until a maintained provider is integrated and validated.
+```bash
+# ML-KEM key and hybrid encryption
+vectorguard-pyhsm --store keystore.enc generate kem-key --type pqc-ml-kem-768
+vectorguard-pyhsm --store keystore.enc pqc-encrypt kem-key --data "secret" > envelope.json
+vectorguard-pyhsm --store keystore.enc pqc-decrypt kem-key --data "$(cat envelope.json)"
 
-**Security and interoperability notes:**
+# Raw KEM encapsulation/decapsulation
+vectorguard-pyhsm --store keystore.enc pqc-encapsulate kem-key > encapsulation.json
+CIPHERTEXT=$(python -c "import json; print(json.load(open('encapsulation.json'))['kem_ciphertext'])")
+vectorguard-pyhsm --store keystore.enc pqc-decapsulate kem-key --ciphertext "$CIPHERTEXT"
 
-- No custom Kyber, Dilithium, or SPHINCS+ implementations; no new runtime dependencies.
-- `tests/test_pqc_security.py`: 22 security tests across 9 groups covering identifier validation, negative testing, tamper paths, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization round-trips, concurrency safety, and FIPS-family mapping.
-- Python `str` immutability means `zeroize_jwk()` clears dict entries but cannot guarantee erasure of previously created immutable strings from the CPython heap.
-- JWK (RFC 7517) may not be the right encoding for every PQC key type; evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for the deployment environment.
-- Framework coverage in `tests/test_pqc_security.py`: all 18 identifiers, 27 total key types (9 classical + 18 PQC), 0 classical regressions.
+# ML-DSA or SLH-DSA signing
+vectorguard-pyhsm --store keystore.enc generate signing-key --type pqc-ml-dsa-65
+SIG=$(vectorguard-pyhsm --store keystore.enc pqc-sign signing-key --data "message")
+vectorguard-pyhsm --store keystore.enc pqc-verify signing-key "message" "$SIG"
 
-**Related files:**
+# Public key export (base64)
+vectorguard-pyhsm --store keystore.enc pqc-pubkey kem-key
+```
 
-- `hsm/core.py` — PQC identifiers, key-type registry, operation stubs, hybrid KEM+KDF+AEAD reference pattern
-- `hsm/pqc_provider.py` — Provider interfaces, registry, identifier validation, exception hierarchy
-- `hsm/jwk.py` — Memory-safety/zeroization guidance for PQC key material
-- `tests/test_pqc_security.py` — Security verification suite
-- `PHASE_1_STANDARDS_ALIGNMENT.md` — FIPS parameter-set alignment
-- `PHASE_5_REPORT.md` — Regression and release report
+See [docs/PQC.md](docs/PQC.md) for the complete parameter-set table,
+library examples, policy behavior, limitations, and installation details.
+
+### Library quick start
+
+```python
+from hsm import PyHSM
+
+with PyHSM(storage_path="keystore.enc", master_password="your-master-password") as hsm:
+    hsm.generate_key("kem-key", "pqc-ml-kem-768")
+
+    envelope = hsm.pqc_encrypt("kem-key", b"secret message", aad=b"context")
+    assert hsm.pqc_decrypt("kem-key", envelope) == b"secret message"
+
+    hsm.generate_key("signing-key", "pqc-ml-dsa-65")
+    sig = hsm.pqc_sign("signing-key", "message to sign")
+    assert hsm.pqc_verify("signing-key", "message to sign", sig)
+```
+
+### Security and interoperability notes
+
+- No PyHSM-authored Kyber, Dilithium, or SPHINCS+ implementations.
+- ML-KEM private keys, ML-DSA private keys, and SLH-DSA private keys are
+  wrapped with AES-KWP before storage; raw private material is not written
+  to the keystore.
+- Provider-native public keys are exposed as raw bytes or `base64:<...>`.
+  Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) rather than assuming JWK
+  is appropriate for every PQC key type.
+- Python `bytes`/`str` values returned by a provider cannot be
+  deterministically zeroized. PyHSM zeroizes mutable private-key buffers,
+  but provider-native copies may remain until garbage collection.
+- `rotate_key()` remains AES-only. PQC rotation currently requires a new
+  key and re-encryption/re-signing.
+- `tests/test_pqc_security.py` (22 tests) and `tests/test_pqc_functional.py`
+  cover framework invariants, all parameter sets, persistence, policies,
+  tamper detection, and CLI round-trips.
 
 ---
 

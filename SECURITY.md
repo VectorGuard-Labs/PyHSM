@@ -12,6 +12,20 @@ v1.x is no longer supported. Upgrade to v2.3.0 or later.
 
 ---
 
+## Changes in v2.6.0 (2026-12-16)
+
+| Change | Category | Details |
+|--------|----------|---------|
+| Functional PQC provider | Feature | Optional `liboqs-python==0.17.0` backend supports all 18 ML-KEM/ML-DSA/SLH-DSA parameter sets. Without the extra, PQC operations fail closed. |
+| PQC key lifecycle and API | Feature | `generate_key()` accepts PQC identifiers; private keys are AES-KWP wrapped in the encrypted keystore. New instance methods for encapsulation, decapsulation, signing, verification, and hybrid encryption. |
+| PQC CLI | Feature | `pqc-pubkey`, `pqc-encapsulate`, `pqc-decapsulate`, `pqc-sign`, `pqc-verify`, `pqc-encrypt`, `pqc-decrypt`. |
+| Hybrid KEM+KDF+AEAD | Security design | ML-KEM establishes a shared secret only; HKDF-SHA256 derives a 32-byte key and AES-256-GCM protects data. |
+| Provider supply-chain controls | Security | Automatic liboqs download/build blocked by default; explicit `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` opt-in for development. Provider mechanisms are checked for availability before registration. |
+| Assurance limitation | Documentation | liboqs is not FIPS 140-3 validated; PQC support is not represented as certified production assurance. |
+| PQC functional tests | Testing | New `tests/test_pqc_functional.py` covers all parameter sets, persistence, tamper detection, policy enforcement, and CLI workflows. |
+
+---
+
 ## Changes in v2.5.01 (2026-12-16)
 
 **PyPI metadata refresh; no functional changes from v2.5.0.** The package is republished as `2.5.01` so the PyPI project description includes the PQC integration documentation. PyPI normalizes `2.5.01` to **2.5.1** under PEP 440, so the public release identifier is 2.5.1. The earlier `2.5.0` release and its files remain unchanged. This release also carries the `hsm/pqc_provider.py` indentation fix for commented provider stubs.
@@ -202,16 +216,18 @@ We request a **90-day disclosure window** from the date of report. If we fail to
 
 ### Post-Quantum Cryptography Framework
 
-- **Version:** v2.5.0. The PQC framework is structural; production PQC operations are not claimed.
-- **Framework structural status:** 18 PQC parameter identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); no custom cryptographic implementations. `hsm/pqc_provider.py` provides type-safe identifier enumeration, strict validation, and provider abstraction for algorithm agility.
-- **Fail-closed operation:** `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. `initialize_pqc_providers()` returns an empty mapping in classical-only mode rather than silently substituting an algorithm. Do not use PyHSM for production PQC operations yet.
+- **Version:** v2.6.0. PQC operations are functional through the optional liboqs provider, but production validated-module assurance is not claimed.
+- **Validated-module limitation:** liboqs is a prototyping library, not a FIPS 140-3 validated module. The integration is for development, testing, interoperability evaluation, and migration planning, not certified production assurance.
+- **Operational status:** All 18 FIPS 203/204/205 parameter sets are supported when `vectorguard-pyhsm[pqc]` is installed. Without the extra, PyHSM runs classical-only and PQC operations raise `PQCUnsupportedError` rather than silently substituting an algorithm.
+- **Key protection:** PQC private keys are wrapped with AES-KWP in the existing encrypted keystore. Public keys are stored as base64 metadata. Per-key policies, caller ACLs, operation limits, expiry, audit logging, and metrics apply.
 - **Identifier integrity:** Family separation enforced (ML-KEM / ML-DSA / SLH-DSA); invalid and cross-family identifiers raise `PQCUnsupportedError`. Duplicate provider registration raises `PQCConfigurationError`; missing providers raise `PQCProviderNotFoundError`.
-- **KEM ≠ AES-KWP:** ML-KEM establishes a shared secret and is not a key-wrapping algorithm. The recommended PQC key-establishment construction is encapsulation → HKDF → AEAD; classical keys retain AES-KWP wrapping.
-- **Zeroization limitation:** Python `str` immutability means `zeroize_jwk()` removes key material from dict objects only; original string objects may linger in CPython heap until garbage collected. This is a fundamental language limitation, not a bug.
-- **COSE/PKCS#8 evaluation:** Conventional JWK serialization (RFC 7517) may not be optimal for all PQC key types. Evaluate COSE (RFC 9053), PKCS#8 (RFC 5958), and NIST SP 800-57 key-management guidance for the deployment environment.
-- **Threat model boundary:** The PQC framework operates within the same software boundary as classical operations. Root-level key extraction remains out of scope.
-- **Verification:** 22 PQC security tests (9 groups) in `tests/test_pqc_security.py`; all 9 classical key types and 142 core tests remain unchanged.
-- **Upstream dependencies:** No new runtime dependencies added by the PQC framework. All cryptography remains from audited, maintained libraries only (cryptography, argon2-cffi, pycryptodome).
+- **KEM ≠ AES-KWP:** ML-KEM establishes a shared secret and is not a key-wrapping algorithm. `pqc_encrypt()` / `pqc_decrypt()` use ML-KEM → HKDF-SHA256 → AES-256-GCM; classical keys retain AES-KWP wrapping.
+- **Supply-chain controls:** `liboqs-python==0.17.0` is pinned in the optional `pqc` extra. Automatic liboqs download/build is blocked unless `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is explicitly set for development.
+- **Zeroization limitation:** Provider-native `bytes` and `str` values cannot be deterministically erased. PyHSM zeroizes mutable private-key buffers under its control; provider-native copies may remain until garbage collection.
+- **COSE/PKCS#8 evaluation:** PQC public keys are exposed as raw provider bytes or base64. Evaluate COSE (RFC 9053), PKCS#8 (RFC 5958), and NIST SP 800-57 guidance rather than assuming JWK is suitable for every PQC key type.
+- **Threat model boundary:** PQC operates within the same software boundary as classical operations. Root-level key extraction remains out of scope.
+- **Verification:** `tests/test_pqc_security.py` (22 tests) covers framework invariants; `tests/test_pqc_functional.py` covers all parameter sets, persistence, tamper detection, policy enforcement, and CLI workflows. All 9 classical key types remain unchanged.
+- **Upstream dependencies:** Classical cryptography remains from audited libraries (cryptography, argon2-cffi, pycryptodome). Optional PQC support adds liboqs-python, which expands the trusted computing base and requires supply-chain verification.
 
 ---
 

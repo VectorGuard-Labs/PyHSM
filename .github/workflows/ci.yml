@@ -84,11 +84,47 @@ jobs:
         run: python -m pytest tests/ -v --tb=short --cov=hsm --cov-report=term-missing --cov-fail-under=73
 
   # -------------------------------------------------------------------------
+  # Optional PQC provider (liboqs)
+  # -------------------------------------------------------------------------
+  pqc:
+    name: PQC (liboqs)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Build liboqs 0.17.0 (pinned release)
+        run: |
+          git clone https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs
+          cd /tmp/liboqs
+          git checkout 53cad902c0e2b9104de2497c0cf2c86d1f6a2b83
+          cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/_oqs"
+          cmake --build build --target install
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install -e ".[pqc]"
+        env:
+          OQS_INSTALL_PATH: ${{ runner.home }}/_oqs
+
+      - name: Run PQC tests
+        run: python -m pytest tests/test_pqc_security.py tests/test_pqc_functional.py -v --tb=short --no-cov
+        env:
+          OQS_INSTALL_PATH: ${{ runner.home }}/_oqs
+
+  # -------------------------------------------------------------------------
   # Combined gate — both jobs must pass
   # -------------------------------------------------------------------------
   all-checks:
     name: All checks passed
-    needs: [typescript, python]
+    needs: [typescript, python, pqc]
     runs-on: ubuntu-latest
     steps:
       - run: echo "All CI checks passed."

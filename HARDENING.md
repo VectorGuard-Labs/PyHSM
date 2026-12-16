@@ -542,17 +542,18 @@ For Docker builds, the `Dockerfile` in this repository uses
 `--require-hashes` by default.
 
 
-## Post-Quantum Cryptography Hardening (v2.5.0)
+## Post-Quantum Cryptography Hardening (v2.6.0)
 
-- **Framework readiness:** The 3-layer PQC framework is in place: KEM (3 ML-KEM identifiers), signatures (3 ML-DSA + 12 SLH-DSA identifiers), and the unchanged PyHSM security infrastructure. No custom cryptographic implementations are included.
-- **Fail-closed deployment:** PQC operations raise `PQCUnsupportedError` until a maintained provider is registered. Treat an empty `initialize_pqc_providers()` result as **classical-only mode** and alert on unexpected provider availability; never substitute a different algorithm to keep an operation running.
-- **Library integration required:** Functional PQC requires maintained Kyber/Dilithium/SPHINCS+ bindings loaded through `PQCKEMProvider`, `PQCSignatureProvider`, and `ProviderRegistry`. Pin and audit those dependencies like `cryptography` and `pycryptodome`; re-run the full suite and KATs after any provider change.
-- **Hybrid key establishment:** Use ML-KEM encapsulation → HKDF → AEAD for PQC data-encryption-key protection; do not treat ML-KEM output as an AES-KWP replacement. Store algorithm identifiers and encapsulation metadata with the ciphertext.
-- **Zeroization guidance:** Python `str` immutability limits erasure to dict-entry clearing in `zeroize_jwk()`; original string objects may linger until GC. Prefer mutable `bytearray`/`SecureBytes` for any key material supplied to future providers.
-- **Key lifecycle:** Classical lifecycle (generate, wrap, persist, rotate, destroy) is unchanged. PQC key lifecycle procedures (rotation cadence, provider-backed destruction, backup encoding) must be written and tested when providers are integrated.
+- **Assurance boundary:** The liboqs provider makes PQC functional for development, testing, and migration planning. liboqs is not FIPS 140-3 validated; do not deploy it as certified production cryptography.
+- **Fail-closed deployment:** Without `vectorguard-pyhsm[pqc]`, PQC operations raise `PQCUnsupportedError`. Treat an empty `initialize_pqc_providers()` result as **classical-only mode** and alert on unexpected provider availability. Never substitute a different algorithm to keep an operation running.
+- **Dependency pinning:** `liboqs-python==0.17.0` is pinned in the optional `pqc` extra. Verify it with the rest of the lockfile/SBOM process. Automatic liboqs download/build is blocked unless `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is explicitly enabled; production systems should install liboqs through controlled build/dependency processes.
+- **Key protection:** PQC private keys are wrapped with AES-KWP in the existing encrypted keystore. Enforce `allowed_callers`, `max_operations`, expiry, and audit policies for PQC keys. Restrict keystore and backup access as for classical keys.
+- **Hybrid key establishment:** Use ML-KEM encapsulation → HKDF-SHA256 → AEAD for PQC data-encryption-key protection; do not treat ML-KEM output as an AES-KWP replacement. Store algorithm identifiers and encapsulation metadata with ciphertext.
+- **Zeroization guidance:** PyHSM zeroizes mutable private-key buffers under its control. Provider-native `bytes`/`str` copies cannot be deterministically erased and may remain until GC. Prefer validated providers with documented memory-zeroization behavior for higher assurance.
+- **Key lifecycle:** Classical lifecycle is unchanged. PQC keys support generation, persistence, policy enforcement, and destruction; `rotate_key()` remains AES-only. Define PQC rotation and re-encryption procedures before operational use.
 - **Interoperability:** Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) encoding for PQC key types rather than assuming JWK serialization is optimal.
-- **Audit and monitoring:** Existing audit logging, key policies, rate limiting, and rotation procedures apply to classical keys. Log provider registration/capability changes as security events once PQC is enabled.
-- **Verification:** Run `tests/test_pqc_security.py` (22 tests, 9 groups) in CI; it verifies identifier integrity, cross-family separation, provider failure handling, serialization/zeroization, and concurrency behavior.
+- **Audit and monitoring:** PQC operations emit the same audit events, metrics, and caller tracking as classical operations. Log provider registration/capability changes as security events where possible.
+- **Verification:** Run `tests/test_pqc_security.py` (22 tests) and `tests/test_pqc_functional.py` in CI. The functional suite exercises all 18 parameter sets, persistence, policies, tamper detection, and CLI workflows when liboqs is installed.
 
 ---
 

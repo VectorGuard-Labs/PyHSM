@@ -58,7 +58,7 @@ No custom or novel cryptographic primitives are used.
 | Key derivation | HKDF-SHA256 | RFC 5869 extract+expand | RFC 5869 |
 | MAC | HMAC-SHA256 | — | FIPS 198-1 |
 | Audit HMAC key derivation | Argon2id → HKDF-SHA256 | Per-instance salt | — |
-| PQC (v2.5.0, framework only) | ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) | 18 declared parameter sets; no operational implementation until a maintained provider is registered | FIPS 203/204/205 |
+| PQC (v2.6.0, optional liboqs) | ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) | 18 parameter sets operational with `vectorguard-pyhsm[pqc]`; liboqs is not FIPS-validated | FIPS 203/204/205 |
 
 ### 2.2 Minimum Key Sizes
 
@@ -319,7 +319,7 @@ The following threats are **explicitly outside PyHSM's security boundary**:
 
 PyHSM maintains the following security testing baseline:
 
-- **Unit tests:** ≥ 73% line and branch coverage (Python layer; 411 tests as of v2.4.0, plus 22 PQC framework security tests added in v2.5.0)
+- **Unit tests:** ≥ 73% line and branch coverage (Python layer; 411 tests as of v2.4.0, 22 PQC security tests added in v2.5.0, and functional PQC tests added in v2.6.0)
 - **Known-Answer Tests (KATs):** Run on every `PyHSM` instantiation via
   `run_self_tests()`. Fail-fast on any mismatch. As of v2.2.0, covers all
   10 primitives in active use: AES-256-GCM, PBKDF2-SHA256, HMAC-SHA256,
@@ -412,14 +412,16 @@ internal security audit:
 | 9 | Adversarial test suite expanded (AT-AS, AT-KS-EX) | Verification | 12 asymmetric key constraint tests; 7 key-separation cryptographic property tests |
 | 10 | Total test count: 391 (up from 142 at v2.3.1) | Verification | IPC adversarial, Hypothesis property, lifecycle/recovery, Ethereum, cross-process audit |
 
-## Post-Quantum Cryptography Policy (v2.5.0)
+## Post-Quantum Cryptography Policy (v2.6.0)
 
-- **Framework declaration:** PyHSM declares 18 PQC key type identifiers (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205) for algorithm agility. They are registered in `_ALL_KEY_TYPES` (27 total including 9 classical) but are not operational key types.
-- **Operational status:** PQC operations are not yet functional. `generate_pqc_key()`, `pqc_encapsulate()`, `pqc_decapsulate()`, `pqc_sign()`, `pqc_verify()`, and `hybrid_encapsulate_then_encrypt()` raise `PQCUnsupportedError` until a maintained provider is registered. Provider discovery must not silently fall back to a different algorithm.
-- **No custom crypto:** All PQC parameter identifiers are FIPS 203/204/205 names. PyHSM does not implement Kyber, Dilithium, or SPHINCS+ itself and adds no PQC runtime dependency. Maintained bindings must be integrated and validated before enabling PQC operations.
-- **Hybrid key establishment:** ML-KEM establishes a shared secret; it does not replace AES-KWP. The approved design direction is ML-KEM encapsulation → HKDF → AEAD. Classical keys retain AES-KWP wrapping.
-- **Provider security:** `PQCKEMProvider` and `PQCSignatureProvider` isolate library code behind explicit interfaces; `ProviderRegistry` enforces unique parameter-set registration and capability discovery; errors are explicit (`PQCConfigurationError`, `PQCProviderNotFoundError`, `PQCUnsupportedError`).
-- **Verification:** `tests/test_pqc_security.py` provides 22 security tests across 9 groups covering identifiers, malformed inputs, tamper paths, cross-family confusion, provider failures, serialization/zeroization, concurrency, and FIPS mapping.
-- **Key encoding and zeroization:** Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for PQC key encoding. Python `str` immutability limits guaranteed erasure to dict-entry clearing; original strings may remain until garbage collection.
+- **Operational status:** PQC operations are functional through the optional `liboqs-python` provider installed with `vectorguard-pyhsm[pqc]`. All 18 FIPS 203/204/205 identifiers (3 ML-KEM, 3 ML-DSA, 12 SLH-DSA) are available when the provider is installed. Without it, PyHSM runs classical-only and PQC operations raise `PQCUnsupportedError`.
+- **Validated-module limitation:** liboqs is a prototyping library, not a FIPS 140-3 validated module. The integration is for development, testing, interoperability evaluation, and migration planning; it must not be represented as certified production PQC assurance.
+- **No custom crypto:** PyHSM does not implement Kyber, Dilithium, or SPHINCS+ primitives. Provider implementations are supplied by liboqs and accessed only through `PQCKEMProvider` / `PQCSignatureProvider`.
+- **Key protection:** PQC private keys are wrapped with AES-KWP and stored in the existing encrypted keystore. Public keys are stored as base64 metadata. Existing `allowed_callers`, `max_operations`, `expires_at`, and operation policies are enforced for PQC operations.
+- **Hybrid key establishment:** ML-KEM establishes a shared secret; it does not replace AES-KWP. `pqc_encrypt()` / `pqc_decrypt()` use ML-KEM → HKDF-SHA256 → AES-256-GCM. Classical keys retain the existing AES-KWP wrapping path.
+- **Provider security:** `ProviderRegistry` enforces unique parameter-set registration, capability discovery, and explicit errors (`PQCConfigurationError`, `PQCProviderNotFoundError`, `PQCUnsupportedError`). Disabled or missing liboqs mechanisms are rejected rather than substituted.
+- **Supply-chain controls:** liboqs-python is pinned in the optional `pqc` extra. Automatic liboqs download/build is blocked unless `PYHSM_ALLOW_LIBOQS_AUTO_INSTALL=1` is explicitly set for development. Production deployments should install liboqs through the normal dependency-verification process.
+- **Verification:** `tests/test_pqc_security.py` (22 tests) covers framework invariants, identifier validation, cross-family confusion, provider failures, serialization, and concurrency. `tests/test_pqc_functional.py` covers all parameter sets, persistence, tamper detection, policy enforcement, and CLI workflows.
+- **Key encoding and zeroization:** Public keys use raw provider bytes encoded as base64. Evaluate COSE (RFC 9053) and PKCS#8 (RFC 5958) for interoperability. Python `bytes`/`str` values returned by a provider cannot be deterministically zeroized; mutable private-key buffers are zeroized where PyHSM controls them.
 - **License implications:** AGPL-3.0 terms apply. Commercial PQC deployments require separate licensing (see COMMERCIAL_LICENSE.md).
-- **Migration path:** When maintained library bindings are available, integration follows the provider abstraction pattern (PQCKEMProvider / PQCSignatureProvider / ProviderRegistry); classical keys and existing keystores require no migration.
+- **Migration path:** Classical keys and existing keystores require no migration. PQC key rotation requires generating a new key and re-encrypting or re-signing until dedicated PQC rotation is implemented.

@@ -22,6 +22,11 @@ from .password_file import load_password_from_file, check_password_file_permissi
 from .ipc_client import IPCClient
 from .ipc_server import IPCServer
 from .license import LicenseInfo, LicenseTier, LicenseError, AGPL_LICENSE, verify_license_token
+from .pqc_provider import (
+    PQCError, PQCConfigurationError, PQCUnsupportedError,
+    PQCProviderNotFoundError, PQCKeyTypeError,
+    initialize_pqc_providers, get_registry,
+)
 
 __all__ = [
     # Core HSM
@@ -67,4 +72,12 @@ __all__ = [
     "LicenseError",
     "AGPL_LICENSE",
     "verify_license_token",
+    # Post-quantum provider framework (optional liboqs backend)
+    "PQCError",
+    "PQCConfigurationError",
+    "PQCUnsupportedError",
+    "PQCProviderNotFoundError",
+    "PQCKeyTypeError",
+    "initialize_pqc_providers",
+    "get_registry",
 ]

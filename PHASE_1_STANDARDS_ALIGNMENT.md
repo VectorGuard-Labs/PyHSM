@@ -1,6 +1,6 @@
 # PyHSM PQC Phase 1: Complete Standards Alignment
 
-**Release:** v2.5.0 (2026-12-15) — PQC framework integration
+**Release:** v2.6.0 (2026-12-16) — Functional PQC provider integration (v2.5.0 introduced the framework)
 **Scope:** Structural standards alignment only; functional PQC operations require maintained library providers.
 
 ## Goal: Verify and complete FIPS 203/204/205 parameter-set alignment

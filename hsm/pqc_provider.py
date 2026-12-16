@@ -14,8 +14,7 @@
 from __future__ import annotations
 
 import abc
-import sys
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Type
+from typing import Any, Dict, FrozenSet, Optional, Protocol, Tuple
 
 # ---------------------------------------------------------------------------
 # Base Exceptions
@@ -44,6 +43,28 @@ class PQCProviderNotFoundError(PQCError):
 class PQCKeyTypeError(PQCError):
     """Raised when a key type is invalid or incompatible with the provider."""
     pass
+
+
+# ---------------------------------------------------------------------------
+# Structural typing protocols for callers that do not need the ABCs
+# ---------------------------------------------------------------------------
+
+class KEMProviderProtocol(Protocol):
+    def generate_keypair(self, parameter_set: str) -> Tuple[bytes, bytes]: ...
+    def encapsulate(self, parameter_set: str, public_key: bytes) -> Tuple[bytes, bytes]: ...
+    def decapsulate(self, parameter_set: str, private_key: bytes, ciphertext: bytes) -> bytes: ...
+
+
+class SignatureProviderProtocol(Protocol):
+    def generate_keypair(self, parameter_set: str) -> Tuple[bytes, bytes]: ...
+    def sign(self, parameter_set: str, private_key: bytes, message: bytes) -> bytes: ...
+    def verify(
+        self,
+        parameter_set: str,
+        public_key: bytes,
+        message: bytes,
+        signature: bytes,
+    ) -> bool: ...
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +208,13 @@ class PQCSignatureProvider(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def verify(self, parameter_set: str, public_key: bytes, message: bytes, signature: bytes) -> bool:
+    def verify(
+        self,
+        parameter_set: str,
+        public_key: bytes,
+        message: bytes,
+        signature: bytes,
+    ) -> bool:
         """
         Verify a signature.
 
@@ -245,7 +272,9 @@ class ProviderRegistry:
             )
         self._kem_providers[parameter_set] = provider
 
-    def register_signature_provider(self, parameter_set: str, provider: PQCSignatureProvider) -> None:
+    def register_signature_provider(
+        self, parameter_set: str, provider: PQCSignatureProvider
+    ) -> None:
         """Register a signature provider for the given parameter set."""
         if parameter_set in self._signature_providers:
             raise PQCConfigurationError(
@@ -386,165 +415,66 @@ def validate_slh_dsa_identifier(identifier: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Example Concrete Provider Stubs (NOT FOR PRODUCTION USE)
-#
-# The following classes are stubs that illustrate the expected interface.
-# They intentionally DO NOT implement the underlying cryptography;
-# doing so without NIST-validated modules would introduce security risks.
-# Use the ProviderRegistry to plug in maintained library implementations.
+# Provider Initialization
 # ---------------------------------------------------------------------------
+# Concrete providers live in hsm.pqc_liboqs. initialize_pqc_providers()
+# is defined below to keep the abstract interface independent of optional
+# third-party libraries.
 
-# class _KyberProvider(PQCKEMProvider):
-#     """Stub: do not use in production."""
-#     @property
-#     def capabilities(self) -> FrozenSet[str]:
-#         return frozenset(ML_KEM_IDENTIFIERS)
-#
-#     def generate_keypair(self, parameter_set: str) -> Tuple[bytes, bytes]:
-#         raise PQCUnsupportedError("Kyber implementation not loaded")
-#
-#     def encapsulate(self, parameter_set: str, public_key: bytes) -> Tuple[bytes, bytes]:
-#         raise PQCUnsupportedError("Kyber implementation not loaded")
-#
-#     def decapsulate(self, parameter_set: str, private_key: bytes, ciphertext: bytes) -> bytes:
-#         raise PQCUnsupportedError("Kyber implementation not loaded")
-#
-#     def validate_keypair(self, parameter_set: str, public_key: bytes, private_key: bytes) -> bool:
-#         raise PQCUnsupportedError("Kyber implementation not loaded")
-#
-#
-# class _DilithiumProvider(PQCSignatureProvider):
-#     """Stub: do not use in production."""
-#     @property
-#     def capabilities(self) -> FrozenSet[str]:
-#         return frozenset(ML_DSA_IDENTIFIERS)
-#
-#     def sign(self, parameter_set: str, private_key: bytes, message: bytes) -> bytes:
-#         raise PQCUnsupportedError("Dilithium implementation not loaded")
-#
-#     def verify(self, parameter_set: str, public_key: bytes, message: bytes, signature: bytes) -> bool:
-#         raise PQCUnsupportedError("Dilithium implementation not loaded")
-#
-#     def validate_keypair(self, parameter_set: str, public_key: bytes, private_key: bytes) -> bool:
-#         raise PQCUnsupportedError("Dilithium implementation not loaded")
-#
-#
-# class _SPHINCSPlusProvider(PQCSignatureProvider):
-#     """Stub: do not use in production."""
-#     @property
-#     def capabilities(self) -> FrozenSet[str]:
-#         return frozenset(SLH_DSA_IDENTIFIERS)
-#
-#    def sign(self, parameter_set: str, private_key: bytes, message: bytes) -> bytes:
-#        raise PQCUnsupportedError("SPHINCS+ implementation not loaded")
-#
-#    def verify(self, parameter_set: str, public_key: bytes, message: bytes, signature: bytes) -> bool:
-#        raise PQCUnsupportedError("SPHINCS+ implementation not loaded")
-#
-#    def validate_keypair(self, parameter_set: str, public_key: bytes, private_key: bytes) -> bool:
-#        raise PQCUnsupportedError("SPHINCS+ implementation not loaded")
-#
-#
-# ---------------------------------------------------------------------------
-# Provider Initialization Hook (to be called during PyHSM startup)
-# ---------------------------------------------------------------------------
-#
-# The following function is a placeholder for the Phase 3/4 implementation
-# that will plug in maintained cryptographic library providers. Do not call
-# it directly until the appropriate library integrations are available.
-#
-# def initialize_pqc_providers() -> None:
-#     """
-#     Register concrete PQC providers with the global registry.
-#
-#     This function is intended to be called during PyHSM startup (e.g.
-#     from hsm.core or a dedicated initialization module) after maintained
-#     cryptographic library integrations are available (e.g. pq-crystals,
-#     pq-dsa, or other NIST-standardized library bindings).
-#
-#     Raises
-#     ------
-#     PQCConfigurationError
-#         If no providers are available or configuration is incomplete.
-#     """
-#     registry = get_registry()
-#
-#     # Example pattern (uncomment when providers are available):
-#     # from SomePyQCLibrary import KyberProvider, DilithiumProvider, SPHINCSPlusProvider
-#     #
-#     # registry.register_kem_provider("pqc-ml-kem-512", KyberProvider())
-#     # registry.register_kem_provider("pqc-ml-kem-768", KyberProvider())
-#     # registry.register_kem_provider("pqc-ml-kem-1024", KyberProvider())
-#     #
-#     # registry.register_signature_provider("pqc-ml-dsa-44", DilithiumProvider())
-#     # registry.register_signature_provider("pqc-ml-dsa-65", DilithiumProvider())
-#     # registry.register_signature_provider("pqc-ml-dsa-87", DilithiumProvider())
-#     # registry.register_signature_provider("pqc-slh-dsa-sha2-128s", SPHINCSPlusProvider())
-#     # ... etc ...
-#     #
-#     # If no providers can be loaded, raise to alert operators:
-#     # if not registry.list_kem_capabilities() and not registry.list_signature_capabilities():
-#     #     raise PQCConfigurationError(
-#     #         "No PQC providers could be initialized. "
-#     #         "PyHSM is running in classical-only mode. "
-#     #         "See deployment guide for provider installation instructions."
-#     # )
-#
-#     # Log capabilities for operator visibility:
-#     # import logging
-#     # logger = logging.getLogger("hsm.pqc")
-#     # logger.info(
-#     #     "PQC providers initialized: KEMs=%s, Signatures=%s",
-#     #     registry.list_kem_capabilities(),
-#     #     registry.list_signature_capabilities(),
-#     # )
 # ---------------------------------------------------------------------------
 # Library Initialization Helper
 # ---------------------------------------------------------------------------
 
 
 def initialize_pqc_providers() -> Dict[str, Any]:
-    """Attempt to initialize PQC providers from maintained cryptographic libraries.
+    """Initialize PQC providers from maintained cryptographic libraries.
 
-    Tries to import and instantiate provider classes from common packages.
-    Returns a dictionary of successfully loaded providers, keyed by parameter set.
-    May return an empty dict if no libraries are available.
+    Currently attempts the optional ``liboqs-python`` backend. If it is not
+    installed, returns an empty dict and leaves the registry unchanged so
+    PyHSM continues in classical-only mode.
+
+    Importing ``oqs`` may perform native library discovery. Callers should
+    invoke this explicitly at application startup when PQC is required, not
+    during unrelated classical operations.
 
     Returns
     -------
     Dict[str, Any]
-        Map of parameter_set -> provider_instance. Empty if no libraries loaded.
+        Map of algorithm family -> provider instance. Empty if no provider
+        library is installed.
     """
     import importlib
+    import importlib.util
     import logging
 
     logger = logging.getLogger("hsm.pqc")
-    loaded: Dict[str, Any] = {}
 
-    # Attempt to load from pqcrystals or similar packages
-    library_attempts = [
-        ("pqcrystals.kyber", "KyberProvider", "ML-KEM"),
-        ("pqcrystals.dilithium", "DilithiumProvider", "ML-DSA"),
-    ]
-
-    for module_path, class_name, family in library_attempts:
-        try:
-            mod = importlib.import_module(module_path)
-            provider_cls = getattr(mod, class_name, None)
-            if provider_cls is not None:
-                instance = provider_cls()
-                loaded[family] = instance
-                logger.info("Loaded %s provider from %s", family, module_path)
-        except ImportError:
-            logger.debug("Library %s not available", module_path)
-        except Exception as e:
-            logger.warning("Error loading %s: %s", module_path, e)
-
-    if not loaded:
+    if importlib.util.find_spec("oqs") is None:
         logger.info(
-            "No PQC cryptographic library providers loaded. "
-            "PyHSM running in classical-only mode. "
-            "See deployment guide for provider installation instructions."
+            "Optional liboqs-python is not installed; PyHSM running in classical-only mode."
         )
+        return {}
 
-    return loaded
+    try:
+        module = importlib.import_module("hsm.pqc_liboqs")
+        loaded = module.register_liboqs_providers()
+    except ImportError as exc:
+        logger.info(
+            "PQC provider library not installed; PyHSM running in classical-only mode: %s",
+            exc,
+        )
+        return {}
+    except PQCError as exc:
+        logger.warning("PQC provider initialization failed: %s", exc)
+        raise
+    except Exception as exc:
+        logger.warning("Unexpected PQC provider initialization error: %s", exc)
+        raise PQCConfigurationError(
+            f"Failed to initialize PQC providers: {exc}"
+        ) from exc
+
+    logger.info(
+        "PQC providers initialized",
+        extra={"families": sorted(loaded.keys())},
+    )
+    return dict(loaded)

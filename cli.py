@@ -10,15 +10,18 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import glob
 import json
 import os
 import sys
+import base64
 from typing import Optional
 
 from hsm import PyHSM
 from hsm.shamir import split_secret, reconstruct_secret, zeroize
+from hsm.pqc_provider import ALL_PQC_IDENTIFIERS
 
 # Maximum bytes read from stdin in a single CLI operation.
 # Set to 64 MB + 1 so that payloads exceeding the limit are detected
@@ -30,6 +33,26 @@ _MAX_STDIN_BYTES = 64 * 1024 * 1024 + 1
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+@contextlib.contextmanager
+def pqc_provider_stdout_guard():
+    """Keep third-party PQC provider banners off CLI stdout.
+
+    liboqs-python writes an import banner directly to stdout. PQC commands
+    produce JSON or binary data on stdout, so redirect file descriptor 1 to
+    stderr while the provider is imported and used. This guard is CLI-only
+    and must never be used by library callers.
+    """
+    sys.stdout.flush()
+    saved_stdout_fd = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved_stdout_fd, 1)
+        os.close(saved_stdout_fd)
+
 
 def get_hsm(args) -> PyHSM:
     """Obtain a PyHSM instance using the safest available password source.
@@ -130,10 +153,16 @@ def cmd_generate(args) -> None:
     if args.expires_at:
         policy["expires_at"] = args.expires_at
 
-    hsm = get_hsm(args)
-    hsm.generate_key(args.key_id, args.type, policy=policy or None)
+    if args.type.startswith("pqc-"):
+        with pqc_provider_stdout_guard():
+            hsm = get_hsm(args)
+            hsm.generate_key(args.key_id, args.type, policy=policy or None)
+            hsm.close_session()
+    else:
+        hsm = get_hsm(args)
+        hsm.generate_key(args.key_id, args.type, policy=policy or None)
+        hsm.close_session()
     print(f"Generated {args.type} key: {args.key_id}")
-    hsm.close_session()
 
 
 def cmd_list(args) -> None:
@@ -206,6 +235,72 @@ def cmd_pubkey(args) -> None:
     hsm = get_hsm(args)
     print(hsm.get_public_key(args.key_id))
     hsm.close_session()
+
+
+def cmd_pqc_pubkey(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        public_key = hsm.get_pqc_public_key(args.key_id)
+        hsm.close_session()
+    print(base64.b64encode(public_key).decode("ascii"))
+
+
+def cmd_pqc_encapsulate(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        result = hsm.pqc_encapsulate(args.key_id)
+        hsm.close_session()
+    print(json.dumps({
+        "kem": result["kem"],
+        "kem_ciphertext": base64.b64encode(result["kem_ciphertext"]).decode("ascii"),
+        "shared_secret": base64.b64encode(result["shared_secret"]).decode("ascii"),
+    }))
+
+
+def cmd_pqc_decapsulate(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        ciphertext = base64.b64decode(args.ciphertext)
+        shared_secret = hsm.pqc_decapsulate(args.key_id, ciphertext)
+        hsm.close_session()
+    print(base64.b64encode(shared_secret).decode("ascii"))
+
+
+def cmd_pqc_sign(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        data = args.data or sys.stdin.buffer.read(_MAX_STDIN_BYTES).decode("utf-8", errors="surrogateescape")
+        sig = hsm.pqc_sign(args.key_id, data)
+        hsm.close_session()
+    print(sig)
+
+
+def cmd_pqc_verify(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        valid = hsm.pqc_verify(args.key_id, args.message, args.signature)
+        hsm.close_session()
+    print("VALID" if valid else "INVALID")
+    sys.exit(0 if valid else 1)
+
+
+def cmd_pqc_encrypt(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        data = args.data or sys.stdin.buffer.read(_MAX_STDIN_BYTES).decode("utf-8", errors="surrogateescape")
+        envelope = hsm.pqc_encrypt(args.key_id, data)
+        hsm.close_session()
+    print(json.dumps(envelope))
+
+
+def cmd_pqc_decrypt(args) -> None:
+    with pqc_provider_stdout_guard():
+        hsm = get_hsm(args)
+        raw = args.data or sys.stdin.buffer.read(_MAX_STDIN_BYTES).decode("utf-8", errors="surrogateescape")
+        envelope = json.loads(raw)
+        plaintext = hsm.pqc_decrypt(args.key_id, envelope)
+        hsm.close_session()
+    sys.stdout.buffer.write(plaintext)
 
 
 def cmd_split(args) -> None:
@@ -439,7 +534,8 @@ def main() -> None:
     gen.add_argument("key_id")
     gen.add_argument("--type", default="aes-256",
                      choices=["aes-128", "aes-256", "rsa-2048", "rsa-4096",
-                              "ec-p256", "ec-p384", "ec-p521", "ec-secp256k1", "ed25519"])
+                              "ec-p256", "ec-p384", "ec-p521", "ec-secp256k1", "ed25519",
+                              *ALL_PQC_IDENTIFIERS])
     gen.add_argument("--no-encrypt", action="store_true", help="Deny encrypt operations")
     gen.add_argument("--no-decrypt", action="store_true", help="Deny decrypt operations")
     gen.add_argument("--max-operations", type=int, help="Max total operations on this key")
@@ -496,6 +592,69 @@ def main() -> None:
     pub = sub.add_parser("pubkey", parents=[common], help="Export public key (PEM)")
     pub.add_argument("key_id")
     pub.set_defaults(func=cmd_pubkey)
+
+    # pqc-pubkey
+    pqpub = sub.add_parser(
+        "pqc-pubkey", parents=[common],
+        help="Export a PQC public key as base64",
+    )
+    pqpub.add_argument("key_id")
+    pqpub.set_defaults(func=cmd_pqc_pubkey)
+
+    # pqc-encapsulate
+    pqenc = sub.add_parser(
+        "pqc-encapsulate", parents=[common],
+        help="Encapsulate a shared secret to an ML-KEM key",
+    )
+    pqenc.add_argument("key_id")
+    pqenc.set_defaults(func=cmd_pqc_encapsulate)
+
+    # pqc-decapsulate
+    pqdec = sub.add_parser(
+        "pqc-decapsulate", parents=[common],
+        help="Decapsulate a shared secret using an ML-KEM key",
+    )
+    pqdec.add_argument("key_id")
+    pqdec.add_argument("--ciphertext", required=True,
+                       help="Base64 ML-KEM ciphertext from pqc-encapsulate")
+    pqdec.set_defaults(func=cmd_pqc_decapsulate)
+
+    # pqc-sign
+    pqsign = sub.add_parser(
+        "pqc-sign", parents=[common],
+        help="Sign data with an ML-DSA or SLH-DSA key",
+    )
+    pqsign.add_argument("key_id")
+    pqsign.add_argument("--data", "-d", help="Data to sign (or pipe via stdin)")
+    pqsign.set_defaults(func=cmd_pqc_sign)
+
+    # pqc-verify
+    pqverify = sub.add_parser(
+        "pqc-verify", parents=[common],
+        help="Verify an ML-DSA or SLH-DSA signature",
+    )
+    pqverify.add_argument("key_id")
+    pqverify.add_argument("message")
+    pqverify.add_argument("signature")
+    pqverify.set_defaults(func=cmd_pqc_verify)
+
+    # pqc-encrypt
+    pqencrypt = sub.add_parser(
+        "pqc-encrypt", parents=[common],
+        help="Encrypt using ML-KEM + HKDF-SHA256 + AES-256-GCM",
+    )
+    pqencrypt.add_argument("key_id")
+    pqencrypt.add_argument("--data", "-d", help="Data to encrypt (or pipe via stdin)")
+    pqencrypt.set_defaults(func=cmd_pqc_encrypt)
+
+    # pqc-decrypt
+    pqdecrypt = sub.add_parser(
+        "pqc-decrypt", parents=[common],
+        help="Decrypt a pqc-encrypt JSON envelope",
+    )
+    pqdecrypt.add_argument("key_id")
+    pqdecrypt.add_argument("--data", "-d", help="JSON envelope (or pipe via stdin)")
+    pqdecrypt.set_defaults(func=cmd_pqc_decrypt)
 
     # split
     sp = sub.add_parser("split", parents=[common], help="Split a hex secret into Shamir shares")
