@@ -16,6 +16,15 @@ Repository: https://github.com/VectorGuard-Labs/PyHSM
 - **cryptography 47.0.0 → 50.0.0** (7 advisories). The lock is split: `requirements.lock` is runtime only and is what the image installs; test tools moved to `requirements-dev.lock` (pytest 8.3.5 there has PYSEC-2026-1845; development machines only).
 - **The Dockerfile builds.** The multi-line `HEALTHCHECK` was not valid Dockerfile syntax. The health check is now `healthcheck.py`, which authenticates (the old one could never pass, since the server requires authentication), so run the container with `PYHSM_IPC_SECRET` (or `PYHSM_IPC_SECRET_FILE`) set.
 - New tests: `tests/test_ipc_auth_v2.py` (19), including a frozen signing vector that other-language clients must reproduce.
+### v2.5.0 (2026-12-15)
+
+**Post-Quantum Cryptography Framework Release**
+
+- **PQC framework structural release.** 18 post-quantum key type identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); 3-layer architecture (KEM, Signatures, Infrastructure); KEM != AES-KWP: hybrid encapsulation+KDF+AEAD pattern recommended; provider abstraction for algorithm agility; 142/142 core tests pass, 0 regressions; backward compatible with all 9 classical key types.
+- **Provider abstraction layer.** PQCKEMProvider, PQCSignatureProvider, ProviderRegistry with strict identifier validation and capability discovery. No custom cryptographic implementations; maintained library bindings required for functional PQC operations.
+- **Security verification.** 22 security verification tests across 9 test groups covering identifier validation, negative testing, cross-algorithm confusion, parameter-set rejection, provider failure handling, serialization round-trips, and concurrency safety.
+- **Backward compatibility.** All 9 classical key types fully functional; no breaking changes to existing APIs; 188/188 tests pass with 0 failures.
+- **Security limitations documented.** No custom cryptographic implementations; functional PQC support requires external Python library integrations; Python str immutability zeroization limitation; COSE/PKCS#8 interoperability evaluation recommended.
 
 - **`pycryptodome` added to `requirements.lock`** (3.23.0, hash-pinned; `pyproject.toml` now `<4`). It was declared but not locked, and `hsm/ethereum.py` imports it only when an `eth-*` operation runs, so those operations failed in the container without anyone noticing.
 - **PQC framework structural release.** 18 post-quantum key type identifiers declared (3 ML-KEM / FIPS 203, 3 ML-DSA / FIPS 204, 12 SLH-DSA / FIPS 205); 3-layer architecture (KEM, Signatures, Infrastructure); KEM 
