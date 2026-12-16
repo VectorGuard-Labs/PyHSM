@@ -12,6 +12,12 @@ v1.x is no longer supported. Upgrade to v2.3.0 or later.
 
 ---
 
+## Changes in v2.5.01 (2026-12-16)
+
+**PyPI metadata refresh; no functional changes from v2.5.0.** The package is republished as `2.5.01` so the PyPI project description includes the PQC integration documentation. PyPI normalizes `2.5.01` to **2.5.1** under PEP 440, so the public release identifier is 2.5.1. The earlier `2.5.0` release and its files remain unchanged. This release also carries the `hsm/pqc_provider.py` indentation fix for commented provider stubs.
+
+---
+
 ## Changes in v2.5.0 (2026-12-15)
 
 | Change | Category | Details |

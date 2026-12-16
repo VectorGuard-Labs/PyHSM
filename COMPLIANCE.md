@@ -6,7 +6,7 @@ intended for security auditors, compliance officers, and institutional
 procurement teams evaluating PyHSM for regulated deployments.
 
 **Last reviewed:** 2026-12-15
-**PyHSM version:** 2.5.0
+**PyHSM version:** 2.5.01
 
 ---
 

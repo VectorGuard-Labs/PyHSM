@@ -6,6 +6,16 @@ Repository: https://github.com/VectorGuard-Labs/PyHSM
 
 ---
 
+## [2.5.01] — 2026-12-16
+
+**PyPI metadata refresh; no functional changes from 2.5.0**
+
+- Rebuilt and republished the package so the PyPI project description contains the v2.5.0 PQC integration documentation. PyPI does not update an existing release's description from later-added files, so a new version identifier is required.
+- Includes the `hsm/pqc_provider.py` fix that re-commented two stray stub lines inside `validate_slh_dsa_identifier()`.
+- `pyproject.toml` version is `2.5.01`; PEP 440 normalization means PyPI displays the release as **2.5.1**.
+
+---
+
 ## [2.5.0] — 2026-12-15
 
 **Post-quantum cryptography framework (structural integration; no functional PQC operations yet)**

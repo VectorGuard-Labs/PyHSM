@@ -1,7 +1,7 @@
 # PyHSM Adversarial Testing Report
 
 **Project:** PyHSM  
-**Version tested:** v2.5.0 (`main` branch at https://github.com/VectorGuard-Labs/PyHSM)
+**Version tested:** v2.5.01 (`main` branch at https://github.com/VectorGuard-Labs/PyHSM)
 **Date:** December 15, 2026
 **Tested by:** VectorGuard Labs internal review  
 **Test files:** `tests/test_adversarial.py`, `tests/test_ipc_adversarial.py`,

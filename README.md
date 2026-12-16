@@ -2,6 +2,14 @@
 
 ## Changelog
 
+### v2.5.01 (2026-12-16)
+
+**PyPI metadata refresh; no functional changes from v2.5.0.** This release republishes the v2.5.0 package so the PyPI project description includes the PQC integration documentation. It also includes the `hsm/pqc_provider.py` stub-indentation fix.
+
+> PyPI normalizes the version `2.5.01` to **2.5.1** under PEP 440; the release page and `pip install` use `2.5.1`.
+
+---
+
 ### v2.5.0 (2026-12-15)
 
 **Post-quantum cryptography framework (structural integration; no functional PQC operations yet)**
@@ -1460,7 +1468,7 @@ See [`pyhsm-ts/OPERATIONS.md`](pyhsm-ts/OPERATIONS.md) for the full operator gui
 
 ## Post-Quantum Cryptography Framework
 
-### Status: Structural Framework Complete (v2.5.0)
+### Status: Structural Framework Complete (v2.5.01; PyPI displays 2.5.1)
 
 PyHSM includes a structural PQC framework for post-quantum algorithm agility while maintaining full backward compatibility with existing deployments. The framework is **not yet functional cryptography**: parameter identifiers, validation, and provider interfaces are implemented; concrete PQC algorithms must come from maintained library bindings.
 
